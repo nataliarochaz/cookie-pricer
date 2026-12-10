@@ -182,7 +182,9 @@ tbody tr:hover td { background: #fffaf2; }
   .brand-mark { width: 36px; height: 36px; border-radius: 11px; }
   .brand-title { font-size: 15px; }
   .brand-subtitle { display: none; }
+  .header-actions { gap: 5px; }
   .header-actions .button { padding: 8px 9px; font-size: 11px; }
+  .google-linked-status { font-size: 10px; padding: 6px 8px; }
   .layout { display: block; }
   .sidebar { min-height: 0; height: auto; padding: 10px 10px 8px; border-right: 0; border-bottom: 1px solid var(--line); position: sticky; top: 70px; z-index: 9; }
   .sidebar-label, .sidebar-bottom { display: none; }
@@ -302,6 +304,8 @@ tbody tr:hover td { background: #fffaf2; }
 /* Autenticação e sincronização em nuvem do Cookie Pricer */
 [hidden] { display: none !important; }
 .account-email { color: var(--muted); font-size: 11px; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
+.google-linked-status { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-dark); background: var(--accent-light); border: 1px solid #d6e4d8; border-radius: 999px; padding: 7px 10px; white-space: nowrap; font-size: 11px; font-weight: 750; }
+.google-linked-status > span { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 10px; }
 .save-dot[data-status="local"] { background: #b08a42; }
 .save-dot[data-status="syncing"] { background: #d49b32; animation: syncPulse 1.2s ease-in-out infinite; }
 .save-dot[data-status="error"] { background: #b94b44; }
@@ -355,4 +359,5 @@ tbody tr:hover td { background: #fffaf2; }
   .auth-card { padding: 25px 21px; border-radius: 18px; }
   .auth-card h1 { font-size: 24px; }
   .account-email { display: none; }
+  .google-linked-status { display: none !important; }
 }

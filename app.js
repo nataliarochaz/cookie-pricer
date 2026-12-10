@@ -2,6 +2,7 @@
 
 const STORAGE_KEY = 'gotejar-kit-vender-system-v1'; // Mantida para preservar os cadastros já existentes no navegador.
 const SYNC_META_KEY = 'cookie-pricer-cloud-sync-v1';
+const GOOGLE_LINK_PENDING_KEY = 'cookie-pricer-google-link-pending-v1';
 const SUPABASE_URL = 'https://swfvpycywqelztafjwnq.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_fqDSUG_q0hcK6yjR2xWUZQ_8XjZ2nul';
 const SUPABASE_TABLE = 'cookie_pricer_data';
@@ -1040,10 +1041,67 @@ function handleAction(button) {
   else if(action==='remove-filling-component') removeComponent('filling',id,button.dataset.subid);
   else if(action==='export') exportBackup();
   else if(action==='import-trigger') document.getElementById('import-file').click();
+  else if(action==='link-google') handleGoogleIdentityLink();
   else if(action==='signout') { if(supabaseClient) supabaseClient.auth.signOut({scope:'local'}); }
   else if(action==='reset') showConfirm('Restaurar dados de exemplo?', 'Isso substituirá os cadastros deste navegador pelos dados originais da planilha. Exporte um backup antes se quiser preservar suas alterações.',()=>{state=clone(DEFAULT_STATE);saveState();render();showToast('Dados de exemplo restaurados.');},'Restaurar exemplos');
   else if(action==='cancel-confirm') { const modal=document.getElementById('confirm-modal'); if(modal) modal.remove(); pendingConfirm=null; }
   else if(action==='confirm') { const modal=document.getElementById('confirm-modal'); if(modal) modal.remove(); const cb=pendingConfirm; pendingConfirm=null; if(cb) cb(); }
+}
+function hasGoogleIdentity(user) {
+  return Array.isArray(user?.identities) && user.identities.some(identity => identity?.provider === 'google');
+}
+function updateGoogleIdentityControl(user) {
+  const linked = hasGoogleIdentity(user);
+  const button = document.getElementById('link-google-button');
+  const status = document.getElementById('google-linked-status');
+  if (button) {
+    button.hidden = linked;
+    button.disabled = false;
+    button.textContent = 'Vincular Google';
+  }
+  if (status) status.hidden = !linked;
+}
+async function handleGoogleIdentityLink() {
+  if (!supabaseClient) {
+    showToast('A conexão com o serviço de autenticação não está disponível. Atualize a página.');
+    return;
+  }
+  const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+  if (sessionError) {
+    showToast(authErrorMessage(sessionError));
+    return;
+  }
+  const sessionUser = sessionData?.session?.user;
+  if (!sessionUser) {
+    showToast('Entre primeiro com seu e-mail e senha para vincular o Google.');
+    return;
+  }
+  if (hasGoogleIdentity(sessionUser)) {
+    updateGoogleIdentityControl(sessionUser);
+    showToast('Sua conta Google já está vinculada.');
+    return;
+  }
+  const button = document.getElementById('link-google-button');
+  if (button) { button.disabled = true; button.textContent = 'Abrindo Google…'; }
+  try {
+    sessionStorage.setItem(GOOGLE_LINK_PENDING_KEY, '1');
+    const { error } = await supabaseClient.auth.linkIdentity({
+      provider: 'google',
+      options: {
+        redirectTo: APP_REDIRECT_URL,
+        queryParams: { prompt: 'select_account' }
+      }
+    });
+    if (error) {
+      sessionStorage.removeItem(GOOGLE_LINK_PENDING_KEY);
+      if (button) { button.disabled = false; button.textContent = 'Vincular Google'; }
+      showToast(authErrorMessage(error));
+    }
+  } catch (error) {
+    sessionStorage.removeItem(GOOGLE_LINK_PENDING_KEY);
+    if (button) { button.disabled = false; button.textContent = 'Vincular Google'; }
+    showToast(authErrorMessage(error));
+  }
 }
 function setAppVisible(user) {
   const authRoot = document.getElementById('auth-root');
@@ -1052,7 +1110,16 @@ function setAppVisible(user) {
   if (appRoot) appRoot.hidden = false;
   const account = document.getElementById('account-email');
   if (account) account.textContent = user?.email || '';
+  updateGoogleIdentityControl(user);
   render();
+  if (hasGoogleIdentity(user)) {
+    try {
+      if (sessionStorage.getItem(GOOGLE_LINK_PENDING_KEY) === '1') {
+        sessionStorage.removeItem(GOOGLE_LINK_PENDING_KEY);
+        setTimeout(() => showToast('Conta Google vinculada com sucesso. Agora você poderá entrar pelos dois métodos.'), 250);
+      }
+    } catch (_) {}
+  }
 }
 function summarizeData(snapshot) {
   const data = snapshot || {};
@@ -1086,6 +1153,7 @@ function renderAuthView(view='login', message='', messageType='info') {
       </form>
       <div class="auth-separator"><span>ou</span></div>
       <button class="auth-google" type="button" data-auth-action="google"><span class="google-g">G</span> Continuar com Google</button>
+      <p class="auth-footnote">Primeiro acesso com Google? Entre inicialmente com e-mail e senha e, dentro da calculadora, use “Vincular Google”. Depois disso, poderá entrar diretamente pelo Google.</p>
       <button class="auth-link" type="button" data-auth-action="forgot-view">Primeiro acesso ou esqueci minha senha</button>
       <p class="auth-footnote">Este é um sistema privado. Novas contas não podem ser criadas pela página de login.</p>
     </div>`;
@@ -1145,6 +1213,8 @@ function authErrorMessage(error) {
   const msg = String(error?.message || error || 'Não foi possível concluir a operação.');
   if (/invalid login credentials/i.test(msg)) return 'E-mail ou senha incorretos. Se este é seu primeiro acesso, use “Primeiro acesso ou esqueci minha senha”.';
   if (/email not confirmed/i.test(msg)) return 'Confirme seu e-mail antes de entrar. Verifique sua caixa de entrada.';
+  if (/identity_already_exists|identity already exists/i.test(msg)) return 'Esta conta Google já está vinculada a outro usuário do Supabase. Não foi criada uma segunda conta no Cookie Pricer.';
+  if (/manual.*link.*disabled|linking.*disabled/i.test(msg)) return 'O vínculo manual está desativado no Supabase. Ative “Allow manual linking” e tente novamente.';
   if (/signup is disabled|signups not allowed|user not allowed/i.test(msg)) return 'Esta conta não está autorizada neste projeto. Confira se está usando o mesmo e-mail cadastrado no Supabase.';
   if (/network|fetch/i.test(msg)) return 'Falha de conexão. Confira sua internet e tente novamente.';
   return msg;
