@@ -1,6 +1,11 @@
 'use strict';
 
-const STORAGE_KEY = 'gotejar-kit-vender-system-v1';
+const STORAGE_KEY = 'gotejar-kit-vender-system-v1'; // Mantida para preservar os cadastros já existentes no navegador.
+const SYNC_META_KEY = 'cookie-pricer-cloud-sync-v1';
+const SUPABASE_URL = 'https://swfvpycywqelztafjwnq.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_fqDSUG_q0hcK6yjR2xWUZQ_8XjZ2nul';
+const SUPABASE_TABLE = 'cookie_pricer_data';
+const APP_REDIRECT_URL = 'https://nataliarochaz.github.io/cookie-pricer/';
 const DEFAULT_STATE = {
   version: 1,
   ingredients: [
@@ -84,6 +89,22 @@ let pendingConfirm = null;
 let pendingScrollTo = null;
 let floatingMenuOpen = false;
 const expandedRecipeCards = new Set();
+
+// Estado de autenticação e sincronização em nuvem.
+let supabaseClient = null;
+let authUser = null;
+let cloudSyncReady = false;
+let cloudSaveTimer = null;
+let cloudPollTimer = null;
+let cloudSaveInProgress = false;
+let cloudSaveRequested = false;
+let activatingUserId = null;
+let activationPromise = null;
+let passwordSetupInProgress = false;
+let authReturnType = typeof window !== 'undefined' ? (new URLSearchParams((window.location.hash || '').replace(/^#/, '')).get('type') || '') : '';
+let pendingLocalData = null;
+let pendingCloudData = null;
+let pendingCloudUpdatedAt = null;
 
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
 function makeId(prefix='item') { return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`; }
@@ -386,11 +407,43 @@ function normalizeState(raw) {
   }
   return data;
 }
+function readLocalSavedState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.ingredients)) return normalizeState(parsed);
+  } catch (_) { /* um backup JSON continua sendo alternativa de recuperação */ }
+  return null;
+}
+function writeLocalState(snapshot) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+}
+function readSyncMeta() {
+  try { return JSON.parse(localStorage.getItem(SYNC_META_KEY) || 'null'); }
+  catch (_) { return null; }
+}
+function writeSyncMeta(meta) {
+  try { localStorage.setItem(SYNC_META_KEY, JSON.stringify(meta)); }
+  catch (_) { /* metadados de sincronização não devem bloquear o salvamento local */ }
+}
+function setSaveStatus(label, mode='saved') {
+  const status = document.getElementById('save-status');
+  if (status) status.textContent = label;
+  const dot = document.querySelector('.save-dot');
+  if (dot) dot.dataset.status = mode;
+}
 function saveState() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    const status = document.getElementById('save-status');
-    if (status) status.textContent = 'Salvo neste navegador';
+    writeLocalState(state);
+    if (authUser && cloudSyncReady) {
+      const meta = readSyncMeta() || {};
+      writeSyncMeta({ ...meta, userId: authUser.id, pending: true, localUpdatedAt: new Date().toISOString() });
+      setSaveStatus('Salvo neste dispositivo · sincronizando', 'syncing');
+      scheduleCloudSave();
+    } else {
+      setSaveStatus('Salvo neste dispositivo', 'local');
+    }
   } catch (err) {
     showToast('Não foi possível salvar automaticamente. Exporte um backup.');
   }
@@ -952,8 +1005,8 @@ function updateField(el) {
   if(kindChanged) showToast('Tipo atualizado. Confira os sabores vinculados e selecione esta composição no campo correspondente.');
 }
 function exportBackup() {
-  const blob=new Blob([JSON.stringify({app:'Calculadora Cookie Eu Quero',version:1,exportedAt:new Date().toISOString(),data:state},null,2)],{type:'application/json'});
-  const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`calculadora-cookie-eu-quero-backup-${new Date().toISOString().slice(0,10)}.json`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); showToast('Backup exportado.');
+  const blob=new Blob([JSON.stringify({app:'Cookie Pricer',version:1,exportedAt:new Date().toISOString(),data:state},null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`cookie-pricer-backup-${new Date().toISOString().slice(0,10)}.json`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); showToast('Backup exportado.');
 }
 function importBackup(file) {
   const reader=new FileReader();
@@ -987,15 +1040,433 @@ function handleAction(button) {
   else if(action==='remove-filling-component') removeComponent('filling',id,button.dataset.subid);
   else if(action==='export') exportBackup();
   else if(action==='import-trigger') document.getElementById('import-file').click();
+  else if(action==='signout') { if(supabaseClient) supabaseClient.auth.signOut({scope:'local'}); }
   else if(action==='reset') showConfirm('Restaurar dados de exemplo?', 'Isso substituirá os cadastros deste navegador pelos dados originais da planilha. Exporte um backup antes se quiser preservar suas alterações.',()=>{state=clone(DEFAULT_STATE);saveState();render();showToast('Dados de exemplo restaurados.');},'Restaurar exemplos');
   else if(action==='cancel-confirm') { const modal=document.getElementById('confirm-modal'); if(modal) modal.remove(); pendingConfirm=null; }
   else if(action==='confirm') { const modal=document.getElementById('confirm-modal'); if(modal) modal.remove(); const cb=pendingConfirm; pendingConfirm=null; if(cb) cb(); }
 }
-function init() {
-  state=loadState();
+function setAppVisible(user) {
+  const authRoot = document.getElementById('auth-root');
+  const appRoot = document.getElementById('app-root');
+  if (authRoot) authRoot.hidden = true;
+  if (appRoot) appRoot.hidden = false;
+  const account = document.getElementById('account-email');
+  if (account) account.textContent = user?.email || '';
+  render();
+}
+function summarizeData(snapshot) {
+  const data = snapshot || {};
+  return [
+    `${(data.ingredients||[]).length} insumos`,
+    `${(data.doughs||[]).length} massas`,
+    `${(data.fillings||[]).length} composições`,
+    `${(data.cookies||[]).length} sabores`,
+    `${(data.packagings||[]).length} embalagens`
+  ].join(' · ');
+}
+function renderAuthView(view='login', message='', messageType='info') {
+  const authRoot = document.getElementById('auth-root');
+  const appRoot = document.getElementById('app-root');
+  if (!authRoot || !appRoot) return;
+  appRoot.hidden = true;
+  authRoot.hidden = false;
+  let content = '';
+  const notice = message ? `<div class="auth-notice ${messageType}">${esc(message)}</div>` : '';
+  if (view === 'loading') {
+    content = `<div class="auth-card auth-loading"><div class="auth-spinner"></div><h1>Conectando ao Cookie Pricer</h1><p>Verificando seu acesso e buscando seus dados na nuvem…</p></div>`;
+  } else if (view === 'login') {
+    content = `<div class="auth-card">
+      <div class="auth-brand"><div class="auth-brand-mark">CP</div><div><strong>Cookie Pricer</strong><span>Ficha técnica e precificação</span></div></div>
+      <div class="auth-eyebrow">ACESSO PRIVADO</div><h1>Bem-vinda de volta</h1><p class="auth-description">Entre para acessar suas receitas, custos e preços em qualquer dispositivo.</p>
+      ${notice}
+      <form id="login-form" class="auth-form">
+        <label for="login-email">E-mail</label><input id="login-email" name="email" type="email" autocomplete="username" placeholder="seu@email.com" required>
+        <label for="login-password">Senha</label><input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Sua senha" required>
+        <button class="auth-primary" type="submit">Entrar</button>
+      </form>
+      <div class="auth-separator"><span>ou</span></div>
+      <button class="auth-google" type="button" data-auth-action="google"><span class="google-g">G</span> Continuar com Google</button>
+      <button class="auth-link" type="button" data-auth-action="forgot-view">Primeiro acesso ou esqueci minha senha</button>
+      <p class="auth-footnote">Este é um sistema privado. Novas contas não podem ser criadas pela página de login.</p>
+    </div>`;
+  } else if (view === 'forgot') {
+    content = `<div class="auth-card">
+      <div class="auth-brand"><div class="auth-brand-mark">CP</div><div><strong>Cookie Pricer</strong><span>Recuperação de acesso</span></div></div>
+      <div class="auth-eyebrow">PRIMEIRO ACESSO OU RECUPERAÇÃO</div><h1>Definir ou recuperar senha</h1><p class="auth-description">Informe o e-mail da sua conta. Enviaremos um link seguro para você criar uma senha.</p>
+      ${notice}
+      <form id="recovery-form" class="auth-form">
+        <label for="recovery-email">E-mail</label><input id="recovery-email" name="email" type="email" autocomplete="email" placeholder="seu@email.com" required>
+        <button class="auth-primary" type="submit">Enviar link</button>
+      </form>
+      <button class="auth-link" type="button" data-auth-action="back-login">Voltar ao login</button>
+    </div>`;
+  } else if (view === 'set-password') {
+    content = `<div class="auth-card">
+      <div class="auth-brand"><div class="auth-brand-mark">CP</div><div><strong>Cookie Pricer</strong><span>Configuração da conta</span></div></div>
+      <div class="auth-eyebrow">PROTEJA SUA CONTA</div><h1>Crie sua senha</h1><p class="auth-description">Escolha uma senha com pelo menos 8 caracteres. Ela será usada no acesso por e-mail.</p>
+      ${notice}
+      <form id="set-password-form" class="auth-form">
+        <label for="new-password">Nova senha</label><input id="new-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+        <label for="confirm-password">Confirme a senha</label><input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required>
+        <button class="auth-primary" type="submit">Salvar senha</button>
+      </form>
+    </div>`;
+  } else if (view === 'migration') {
+    const snapshot = pendingLocalData || state || {};
+    content = `<div class="auth-card">
+      <div class="auth-brand"><div class="auth-brand-mark">CP</div><div><strong>Cookie Pricer</strong><span>Primeira sincronização</span></div></div>
+      <div class="auth-eyebrow">MIGRAÇÃO DOS SEUS CADASTROS</div><h1>Encontramos seus dados neste navegador</h1><p class="auth-description">Vamos transferir seus cadastros atuais para sua conta. A cópia local será mantida como proteção.</p>
+      <div class="auth-data-summary">${esc(summarizeData(snapshot))}</div>${notice}
+      <button class="auth-primary" type="button" data-auth-action="migrate-local">Transferir meus dados para a nuvem</button>
+      <button class="auth-secondary" type="button" data-auth-action="start-examples">Começar com dados de exemplo</button>
+      <p class="auth-footnote">A transferência não altera receitas, ingredientes nem cálculos.</p>
+    </div>`;
+  } else if (view === 'conflict') {
+    content = `<div class="auth-card">
+      <div class="auth-brand"><div class="auth-brand-mark">CP</div><div><strong>Cookie Pricer</strong><span>Conferência de sincronização</span></div></div>
+      <div class="auth-eyebrow">DUAS VERSÕES ENCONTRADAS</div><h1>Qual versão deseja manter?</h1><p class="auth-description">Encontramos alterações neste navegador e dados já salvos na nuvem. Escolha qual conjunto será a versão principal.</p>
+      <div class="auth-choice-grid"><div><strong>Neste dispositivo</strong><span>${esc(summarizeData(pendingLocalData))}</span></div><div><strong>Na nuvem</strong><span>${esc(summarizeData(pendingCloudData))}</span></div></div>
+      ${notice}
+      <button class="auth-primary" type="button" data-auth-action="keep-local">Enviar dados deste dispositivo para a nuvem</button>
+      <button class="auth-secondary" type="button" data-auth-action="keep-cloud">Usar os dados que já estão na nuvem</button>
+      <p class="auth-footnote">Nenhuma das versões será apagada antes da sua escolha.</p>
+    </div>`;
+  } else if (view === 'connection-error') {
+    content = `<div class="auth-card">
+      <div class="auth-brand"><div class="auth-brand-mark">CP</div><div><strong>Cookie Pricer</strong><span>Conexão segura</span></div></div>
+      <div class="auth-eyebrow">NÃO FOI POSSÍVEL CARREGAR OS DADOS</div><h1>Vamos tentar novamente</h1><p class="auth-description">Sua conta foi autenticada, mas não conseguimos consultar a tabela na nuvem. Seus dados locais não foram substituídos.</p>
+      ${notice}<button class="auth-primary" type="button" data-auth-action="retry-data">Tentar novamente</button>
+      <button class="auth-link" type="button" data-auth-action="signout">Sair da conta</button>
+    </div>`;
+  }
+  authRoot.innerHTML = `<main class="auth-stage"><div class="auth-stage-glow"></div>${content}<div class="auth-copyright">Cookie Pricer · Acesso privado</div></main>`;
+}
+function authErrorMessage(error) {
+  const msg = String(error?.message || error || 'Não foi possível concluir a operação.');
+  if (/invalid login credentials/i.test(msg)) return 'E-mail ou senha incorretos. Se este é seu primeiro acesso, use “Primeiro acesso ou esqueci minha senha”.';
+  if (/email not confirmed/i.test(msg)) return 'Confirme seu e-mail antes de entrar. Verifique sua caixa de entrada.';
+  if (/signup is disabled|signups not allowed|user not allowed/i.test(msg)) return 'Esta conta não está autorizada neste projeto. Confira se está usando o mesmo e-mail cadastrado no Supabase.';
+  if (/network|fetch/i.test(msg)) return 'Falha de conexão. Confira sua internet e tente novamente.';
+  return msg;
+}
+function localDataSummaryExists() { return !!readLocalSavedState(); }
+async function handleLoginSubmit(form) {
+  const email = form.elements.email.value.trim();
+  const password = form.elements.password.value;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true; button.textContent = 'Entrando…';
+  const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+  if (error) renderAuthView('login', authErrorMessage(error), 'error');
+}
+async function handleGoogleLogin() {
+  const button = document.querySelector('[data-auth-action="google"]');
+  if (button) { button.disabled = true; button.textContent = 'Abrindo Google…'; }
+  const { error } = await supabaseClient.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: APP_REDIRECT_URL, queryParams: { prompt: 'select_account' } }
+  });
+  if (error) renderAuthView('login', authErrorMessage(error), 'error');
+}
+async function handleRecoverySubmit(form) {
+  const email = form.elements.email.value.trim();
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true; button.textContent = 'Enviando…';
+  const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: APP_REDIRECT_URL });
+  if (error) renderAuthView('forgot', authErrorMessage(error), 'error');
+  else renderAuthView('forgot', 'Se o endereço estiver cadastrado, você receberá um link para definir ou recuperar sua senha. Confira também o spam.', 'success');
+}
+async function handleSetPasswordSubmit(form) {
+  const password = form.elements.password.value;
+  const confirmation = form.elements.confirmPassword.value;
+  if (password.length < 8) return renderAuthView('set-password', 'A senha precisa ter pelo menos 8 caracteres.', 'error');
+  if (password !== confirmation) return renderAuthView('set-password', 'As senhas não coincidem. Digite novamente.', 'error');
+  if (!currentAuthUser) return renderAuthView('login', 'A sessão de configuração expirou. Solicite um novo link de primeiro acesso.', 'error');
+  passwordSetupInProgress = true;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true; button.textContent = 'Salvando…';
+  const { error } = await supabaseClient.auth.updateUser({ password });
+  passwordSetupInProgress = false;
+  if (error) return renderAuthView('set-password', authErrorMessage(error), 'error');
+  authReturnType = '';
+  window.history.replaceState({}, document.title, `${window.location.pathname}${window.location.search}`);
+  showAuthToastMessage = 'Senha definida com sucesso.';
+  await activateAuthenticatedUser(currentAuthUser, true);
+}
+let showAuthToastMessage = '';
+function getLocalStateOrNull() { return readLocalSavedState(); }
+function persistSyncedSnapshot(snapshot, user, updatedAt) {
+  state = normalizeState(snapshot);
+  writeLocalState(state);
+  writeSyncMeta({ userId: user.id, pending: false, localUpdatedAt: new Date().toISOString(), lastSyncedAt: new Date().toISOString(), cloudUpdatedAt: updatedAt || null });
+  cloudSyncReady = true;
+  authUser = user;
+  setAppVisible(user);
+  setSaveStatus('Sincronizado na nuvem', 'saved');
+  startCloudPolling();
+  if (showAuthToastMessage) { showToast(showAuthToastMessage); showAuthToastMessage = ''; }
+}
+async function writeSnapshotToCloud(snapshot, user, expectedUpdatedAt=null) {
+  const { data, error } = await supabaseClient.rpc('cookie_pricer_save', {
+    p_data: normalizeState(snapshot),
+    p_expected_updated_at: expectedUpdatedAt || null
+  });
+  if (error) throw error;
+  return data || null;
+}
+function isCloudConflict(error) {
+  return /COOKIE_PRICER_CONFLICT|could not serialize access|duplicate key/i.test(String(error?.message || error || ''));
+}
+async function showLatestCloudConflict(localSnapshot, user, message='A nuvem recebeu uma alteração mais recente em outro dispositivo.') {
+  const { data: latest, error } = await supabaseClient.from(SUPABASE_TABLE)
+    .select('data, updated_at').eq('user_id', user.id).maybeSingle();
+  if (error || !latest) {
+    renderAuthView('connection-error', authErrorMessage(error || 'Não foi possível ler a versão mais recente da nuvem.'), 'error');
+    return;
+  }
+  pendingLocalData = normalizeState(localSnapshot);
+  pendingCloudData = normalizeState(latest.data);
+  pendingCloudUpdatedAt = latest.updated_at;
+  cloudSyncReady = false;
+  renderAuthView('conflict', message, 'warning');
+}
+async function initializeUserData(user, forceRetry=false) {
+  authUser = user;
+  const { data: cloudRow, error } = await supabaseClient.from(SUPABASE_TABLE)
+    .select('data, updated_at').eq('user_id', user.id).maybeSingle();
+  if (error) {
+    state = getLocalStateOrNull() || normalizeState(DEFAULT_STATE);
+    cloudSyncReady = false;
+    renderAuthView('connection-error', authErrorMessage(error), 'error');
+    return;
+  }
+  const local = getLocalStateOrNull();
+  const meta = readSyncMeta();
+  if (cloudRow) {
+    if (local && meta?.pending && meta.userId === user.id) {
+      if (meta.cloudUpdatedAt && meta.cloudUpdatedAt === cloudRow.updated_at) {
+        state = local;
+        cloudSyncReady = true;
+        await syncCurrentStateToCloud();
+        if (cloudSyncReady) setAppVisible(user);
+        return;
+      }
+      pendingLocalData = local;
+      pendingCloudData = normalizeState(cloudRow.data);
+      pendingCloudUpdatedAt = cloudRow.updated_at;
+      cloudSyncReady = false;
+      renderAuthView('conflict');
+      return;
+    }
+    if (local && (!meta || meta.userId !== user.id) && JSON.stringify(local) !== JSON.stringify(normalizeState(cloudRow.data))) {
+      pendingLocalData = local;
+      pendingCloudData = normalizeState(cloudRow.data);
+      pendingCloudUpdatedAt = cloudRow.updated_at;
+      cloudSyncReady = false;
+      renderAuthView('conflict', 'Este navegador já tem cadastros locais e a conta também possui dados na nuvem.', 'info');
+      return;
+    }
+    pendingLocalData = null; pendingCloudData = null; pendingCloudUpdatedAt = null;
+    persistSyncedSnapshot(cloudRow.data, user, cloudRow.updated_at);
+    return;
+  }
+  if (local) {
+    pendingLocalData = local;
+    pendingCloudData = null;
+    pendingCloudUpdatedAt = null;
+    state = local;
+    cloudSyncReady = false;
+    renderAuthView('migration');
+    return;
+  }
+  const initial = normalizeState(DEFAULT_STATE);
+  try {
+    const updatedAt = await writeSnapshotToCloud(initial, user);
+    persistSyncedSnapshot(initial, user, updatedAt);
+    showToast('Conta conectada. Os dados de exemplo foram preparados.');
+  } catch (writeError) {
+    state = initial; cloudSyncReady = false;
+    renderAuthView('connection-error', authErrorMessage(writeError), 'error');
+  }
+}
+async function activateAuthenticatedUser(user, forceRetry=false) {
+  if (!user) return;
+  currentAuthUser = user;
+  if (passwordSetupInProgress) return;
+  if (authReturnType === 'invite' || authReturnType === 'recovery') {
+    renderAuthView('set-password');
+    return;
+  }
+  if (activatingUserId === user.id && activationPromise) return activationPromise;
+  const authRoot = document.getElementById('auth-root');
+  if (authUser?.id === user.id && cloudSyncReady && authRoot?.hidden) return;
+  activatingUserId = user.id;
+  activationPromise = initializeUserData(user, forceRetry);
+  try { await activationPromise; }
+  finally { activatingUserId = null; activationPromise = null; }
+}
+function startCloudPolling() {
+  if (cloudPollTimer) clearInterval(cloudPollTimer);
+  cloudPollTimer = setInterval(async () => {
+    if (!authUser || !cloudSyncReady || !navigator.onLine || document.visibilityState !== 'visible' || cloudSaveInProgress) return;
+    const meta = readSyncMeta() || {};
+    const { data: row, error } = await supabaseClient.from(SUPABASE_TABLE)
+      .select('data, updated_at').eq('user_id', authUser.id).maybeSingle();
+    if (error || !row || row.updated_at === meta.cloudUpdatedAt) return;
+    if (meta.pending) {
+      pendingLocalData = clone(state);
+      pendingCloudData = normalizeState(row.data);
+      pendingCloudUpdatedAt = row.updated_at;
+      cloudSyncReady = false;
+      renderAuthView('conflict', 'Outro dispositivo salvou alterações enquanto este navegador tinha mudanças pendentes.', 'warning');
+      return;
+    }
+    persistSyncedSnapshot(row.data, authUser, row.updated_at);
+    showToast('Dados atualizados a partir de outro dispositivo.');
+  }, 20000);
+}
+function scheduleCloudSave() {
+  if (!authUser || !cloudSyncReady) return;
+  if (cloudSaveTimer) clearTimeout(cloudSaveTimer);
+  cloudSaveTimer = setTimeout(() => { cloudSaveTimer = null; syncCurrentStateToCloud(); }, 700);
+}
+async function syncCurrentStateToCloud() {
+  if (!authUser || !cloudSyncReady || !state || !supabaseClient) return;
+  if (cloudSaveInProgress) { cloudSaveRequested = true; return; }
+  cloudSaveInProgress = true;
+  try {
+    do {
+      cloudSaveRequested = false;
+      const snapshot = clone(state);
+      setSaveStatus('Sincronizando na nuvem…', 'syncing');
+      const meta = readSyncMeta() || {};
+      const expectedUpdatedAt = meta.cloudUpdatedAt || null;
+      let updatedAt;
+      try {
+        // A funcao SQL compara e grava em uma unica transacao para evitar sobrescrita silenciosa entre dispositivos.
+        updatedAt = await writeSnapshotToCloud(snapshot, authUser, expectedUpdatedAt);
+      } catch (error) {
+        if (isCloudConflict(error)) {
+          await showLatestCloudConflict(snapshot, authUser);
+          return;
+        }
+        throw error;
+      }
+      writeSyncMeta({ userId: authUser.id, pending: false, localUpdatedAt: new Date().toISOString(), lastSyncedAt: new Date().toISOString(), cloudUpdatedAt: updatedAt });
+      setSaveStatus('Sincronizado na nuvem', 'saved');
+    } while (cloudSaveRequested);
+  } catch (error) {
+    const meta = readSyncMeta() || {};
+    writeSyncMeta({ ...meta, userId: authUser.id, pending: true, localUpdatedAt: new Date().toISOString() });
+    setSaveStatus('Não sincronizado · dados locais preservados', 'error');
+    showToast('Não foi possível sincronizar. Seus dados continuam salvos neste dispositivo.');
+  } finally {
+    cloudSaveInProgress = false;
+  }
+}
+async function chooseLocalMigration() {
+  if (!authUser || !pendingLocalData) return;
+  const button = document.querySelector('[data-auth-action="migrate-local"], [data-auth-action="keep-local"]');
+  if (button) { button.disabled = true; button.textContent = 'Transferindo…'; }
+  const snapshot = normalizeState(pendingLocalData);
+  try {
+    const updatedAt = await writeSnapshotToCloud(snapshot, authUser, pendingCloudUpdatedAt || null);
+    pendingLocalData = null; pendingCloudData = null; pendingCloudUpdatedAt = null;
+    persistSyncedSnapshot(snapshot, authUser, updatedAt);
+    showToast('Seus cadastros foram transferidos para a nuvem.');
+  } catch (error) {
+    if (isCloudConflict(error)) await showLatestCloudConflict(snapshot, authUser, 'Os dados da nuvem mudaram enquanto você escolhia. Confira novamente antes de substituir.');
+    else renderAuthView('migration', `Não foi possível transferir agora: ${authErrorMessage(error)}`, 'error');
+  }
+}
+async function chooseCloudVersion() {
+  if (!authUser || !pendingCloudData) return;
+  if (pendingLocalData) {
+    try { localStorage.setItem(`${STORAGE_KEY}:before-cloud-choice`, JSON.stringify(pendingLocalData)); } catch (_) {}
+  }
+  const snapshot = pendingCloudData;
+  const updatedAt = pendingCloudUpdatedAt;
+  pendingLocalData = null; pendingCloudData = null; pendingCloudUpdatedAt = null;
+  persistSyncedSnapshot(snapshot, authUser, updatedAt);
+  showToast('Dados da nuvem carregados neste dispositivo.');
+}
+async function chooseExampleData() {
+  if (!authUser) return;
+  const snapshot = normalizeState(DEFAULT_STATE);
+  try {
+    const updatedAt = await writeSnapshotToCloud(snapshot, authUser);
+    pendingLocalData = null;
+    persistSyncedSnapshot(snapshot, authUser, updatedAt);
+    showToast('Dados de exemplo preparados. Seus cadastros locais antigos foram mantidos na cópia deste navegador até a confirmação da substituição.');
+  } catch (error) { renderAuthView('migration', authErrorMessage(error), 'error'); }
+}
+async function handleAuthAction(action) {
+  if (action === 'google') await handleGoogleLogin();
+  else if (action === 'forgot-view') renderAuthView('forgot');
+  else if (action === 'back-login') renderAuthView('login');
+  else if (action === 'migrate-local' || action === 'keep-local') await chooseLocalMigration();
+  else if (action === 'keep-cloud') await chooseCloudVersion();
+  else if (action === 'start-examples') {
+    if (pendingLocalData) {
+      localStorage.setItem(`${STORAGE_KEY}:before-example-reset`, JSON.stringify(pendingLocalData));
+    }
+    await chooseExampleData();
+  }
+  else if (action === 'retry-data') {
+    const user = currentAuthUser || authUser;
+    if (user) await activateAuthenticatedUser(user, true);
+  }
+  else if (action === 'signout') {
+    if (supabaseClient) await supabaseClient.auth.signOut({ scope: 'local' });
+  }
+}
+function handleAuthSignedOut() {
+  authUser = null; currentAuthUser = null; cloudSyncReady = false; state = null;
+  if (cloudSaveTimer) { clearTimeout(cloudSaveTimer); cloudSaveTimer = null; }
+  if (cloudPollTimer) { clearInterval(cloudPollTimer); cloudPollTimer = null; }
+  renderAuthView('login', 'Você saiu da sua conta.', 'success');
+}
+let currentAuthUser = null;
+async function initializeSupabaseAuth() {
+  renderAuthView('loading');
+  if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+    renderAuthView('login', 'Não foi possível carregar a biblioteca de conexão. Atualize a página e tente novamente.', 'error');
+    return;
+  }
+  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
+  });
+  supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT') { setTimeout(handleAuthSignedOut, 0); return; }
+    if (event === 'PASSWORD_RECOVERY') {
+      currentAuthUser = session?.user || currentAuthUser;
+      authReturnType = 'recovery';
+      setTimeout(() => renderAuthView('set-password'), 0);
+      return;
+    }
+    if (session?.user && !passwordSetupInProgress) setTimeout(() => activateAuthenticatedUser(session.user), 0);
+  });
+  const { data, error } = await supabaseClient.auth.getSession();
+  if (error) { renderAuthView('login', authErrorMessage(error), 'error'); return; }
+  if (data?.session?.user) {
+    currentAuthUser = data.session.user;
+    if (authReturnType === 'invite' || authReturnType === 'recovery') renderAuthView('set-password');
+    else await activateAuthenticatedUser(data.session.user);
+  } else {
+    renderAuthView('login');
+  }
+}
+function initAppUI() {
   document.querySelectorAll('.nav-item').forEach(button=>button.addEventListener('click',()=>setView(button.dataset.view)));
   document.body.addEventListener('click',event=>{
+    const authButton = event.target.closest('[data-auth-action]');
+    if (authButton) { handleAuthAction(authButton.dataset.authAction); return; }
     const button=event.target.closest('[data-action]'); if(button) handleAction(button);
+  });
+  document.body.addEventListener('submit',event=>{
+    const form=event.target;
+    if (form.id === 'login-form') { event.preventDefault(); handleLoginSubmit(form); }
+    else if (form.id === 'recovery-form') { event.preventDefault(); handleRecoverySubmit(form); }
+    else if (form.id === 'set-password-form') { event.preventDefault(); handleSetPasswordSubmit(form); }
   });
   document.body.addEventListener('change',event=>{
     const target=event.target;
@@ -1026,7 +1497,14 @@ function init() {
   document.getElementById('import-file').addEventListener('change',event=>{
     const file=event.target.files&&event.target.files[0]; if(file) importBackup(file); event.target.value='';
   });
-  render();
+}
+function init() {
+  initAppUI();
+  initializeSupabaseAuth();
+  window.addEventListener('online', () => {
+    if (authUser && cloudSyncReady) syncCurrentStateToCloud();
+    else if (currentAuthUser && !cloudSyncReady) activateAuthenticatedUser(currentAuthUser, true);
+  });
 }
 if (typeof document !== 'undefined') init();
 if (typeof module !== 'undefined' && module.exports) module.exports={DEFAULT_STATE,unitCost,unitCostText,baseUnit,packagingUnitCost,packagingKitStats,doughStats,fillingStats,cookieStats,kitStats,normalizeState,clone,renderIngredients,renderDoughs,renderFillings,renderPackaging,renderCookies,renderPrices,renderHome,sortedRecords,sortValue,moveItem,updateField,cookieStats,setStateForTest:value=>{state=normalizeState(value);},getStateForTest:()=>state};

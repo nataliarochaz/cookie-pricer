@@ -4,16 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f2ed">
-  <title>Calculadora Cookie Eu Quero</title>
+  <title>Cookie Pricer</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="auth-root" class="auth-root" hidden></div>
+  <div id="app-root" hidden>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand-lockup">
-        <div class="brand-mark" aria-hidden="true">EQ</div>
+        <div class="brand-mark" aria-hidden="true">CP</div>
         <div>
-          <div class="brand-title">Calculadora Cookie Eu Quero</div>
+          <div class="brand-title">Cookie Pricer</div>
           <div class="brand-subtitle">Ficha técnica e precificação de cookies</div>
         </div>
       </div>
@@ -21,6 +23,8 @@
         <button class="button button-quiet" data-action="export">Exportar backup</button>
         <button class="button button-primary" data-action="import-trigger">Importar backup</button>
         <input id="import-file" type="file" accept="application/json,.json" hidden>
+        <span id="account-email" class="account-email"></span>
+        <button class="button button-quiet" data-action="signout">Sair</button>
       </div>
     </header>
 
@@ -37,8 +41,8 @@
           <button class="nav-item" data-view="prices"><span class="nav-icon">↗</span>Preço</button>
         </nav>
         <div class="sidebar-bottom">
-          <div class="save-indicator"><span class="save-dot"></span><span id="save-status">Salvo neste navegador</span></div>
-          <div class="sidebar-note">Seus dados ficam no navegador. Exporte um backup para guardar uma cópia.</div>
+          <div class="save-indicator"><span class="save-dot"></span><span id="save-status">Verificando sua conta…</span></div>
+          <div class="sidebar-note">Acesso privado. Seus cadastros são sincronizados com sua conta e também podem ser exportados em backup.</div>
           <button class="text-button" data-action="reset">Restaurar dados de exemplo</button>
         </div>
       </aside>
@@ -48,7 +52,9 @@
       </main>
     </div>
   </div>
+  </div><!-- /app-root -->
   <div id="toast-region" class="toast-region" aria-live="polite"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="app.js"></script>
 </body>
 </html>
