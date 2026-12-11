@@ -110,6 +110,7 @@ let pendingCloudUpdatedAt = null;
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
 function makeId(prefix='item') { return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`; }
 function esc(value) { return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+function mi(name, extraClass='') { return `<span class="material-symbols-outlined ${extraClass}" aria-hidden="true">${name}</span>`; }
 function num(value) { const n = Number(value); return Number.isFinite(n) ? n : 0; }
 function money(value) { return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(num(value)); }
 function decimal(value, digits=2) { return new Intl.NumberFormat('pt-BR',{minimumFractionDigits:digits,maximumFractionDigits:digits}).format(num(value)); }
@@ -196,25 +197,35 @@ function sortToolbar(collection) {
   return `<div class="list-toolbar"><label for="sort-${collection}">Ordenar ${esc(config.label.toLowerCase())}</label><select id="sort-${collection}" class="field field-sm sort-select" data-sort-list-select="${collection}">${options.map(([value,label])=>`<option value="${value}" ${value===selected?'selected':''}>${esc(label)}</option>`).join('')}</select></div>`;
 }
 function sortItemControls(collection,id,index,length) {
-  if((state?.sortOrders?.[collection]||'manual')!=='manual') return '';
-  return `<div class="sort-item-controls"><button class="drag-handle" type="button" draggable="true" title="Arraste para reorganizar" aria-label="Arrastar item" data-sort-handle="true">⠿</button><button class="sort-move" type="button" title="Mover para cima" aria-label="Mover para cima" data-action="move-item" data-list-key="${collection}" data-id="${esc(id)}" data-direction="up" ${index===0?'disabled':''}>↑</button><button class="sort-move" type="button" title="Mover para baixo" aria-label="Mover para baixo" data-action="move-item" data-list-key="${collection}" data-id="${esc(id)}" data-direction="down" ${index===length-1?'disabled':''}>↓</button></div>`;
+  return `<div class="sort-item-controls" aria-label="Reordenar item">
+    <button class="drag-handle" type="button" draggable="true" title="Arraste para reorganizar" aria-label="Arrastar item" data-sort-handle="true">${mi('drag_indicator')}</button>
+    <button class="sort-move" type="button" title="Mover para cima" aria-label="Mover para cima" data-action="move-item" data-list-key="${collection}" data-id="${esc(id)}" data-direction="up" ${index===0?'disabled':''}>${mi('arrow_upward')}</button>
+    <button class="sort-move" type="button" title="Mover para baixo" aria-label="Mover para baixo" data-action="move-item" data-list-key="${collection}" data-id="${esc(id)}" data-direction="down" ${index===length-1?'disabled':''}>${mi('arrow_downward')}</button>
+  </div>`;
 }
 function moveItem(collection,id,directionOrTarget) {
   const list=collectionForSort(collection);
-  const from=list.findIndex(item=>item.id===id);
+  if(!list.length) return;
+  const currentMode=state?.sortOrders?.[collection] || 'manual';
+  // Reordena a lista exatamente como ela está sendo exibida. Ao mover um item
+  // em uma ordenação automática, a visualização passa para "Ordem manual".
+  const visibleOrder=sortedRecords(collection,list);
+  const from=visibleOrder.findIndex(item=>item.id===id);
   if(from<0) return;
   let to=-1;
   if(directionOrTarget==='up') to=from-1;
   else if(directionOrTarget==='down') to=from+1;
-  else to=list.findIndex(item=>item.id===directionOrTarget);
-  if(to<0 || to>=list.length || to===from) return;
-  const [item]=list.splice(from,1);
-  // Ao arrastar sobre outro item: descendo, coloca depois do alvo; subindo, antes dele.
-  list.splice(to,0,item);
+  else to=visibleOrder.findIndex(item=>item.id===directionOrTarget);
+  if(to<0 || to>=visibleOrder.length || to===from) return;
+  const [item]=visibleOrder.splice(from,1);
+  visibleOrder.splice(to,0,item);
+  list.splice(0,list.length,...visibleOrder);
   state.sortOrders=state.sortOrders||{};
   state.sortOrders[collection]='manual';
   saveState(); render();
+  if(currentMode!=='manual') showToast('Ordem manual ativada. A posição do item foi atualizada.');
 }
+
 function renderFloatingAdd() {
   const config={
     ingredients:{type:'ingredient',label:'Novo insumo'},
@@ -223,9 +234,9 @@ function renderFloatingAdd() {
     cookies:{type:'cookie',label:'Novo sabor'},
     prices:{type:'kit',label:'Novo kit de venda'}
   }[currentView];
-  if(currentView==='packaging') return `<div class="floating-add"><div class="floating-add-menu ${floatingMenuOpen?'is-open':''}" aria-hidden="${!floatingMenuOpen}"><button class="floating-menu-item" data-action="add" data-type="packaging">Nova embalagem</button><button class="floating-menu-item" data-action="add" data-type="packagingKit">Novo kit de embalagem</button></div><button class="floating-add-button" type="button" data-action="toggle-add-menu" aria-label="Adicionar cadastro" aria-expanded="${floatingMenuOpen}">+</button></div>`;
+  if(currentView==='packaging') return `<div class="floating-add"><div class="floating-add-menu ${floatingMenuOpen?'is-open':''}" aria-hidden="${!floatingMenuOpen}"><button class="floating-menu-item" data-action="add" data-type="packaging">Nova embalagem</button><button class="floating-menu-item" data-action="add" data-type="packagingKit">Novo kit de embalagem</button></div><button class="floating-add-button" type="button" data-action="toggle-add-menu" aria-label="Adicionar cadastro" aria-expanded="${floatingMenuOpen}">${mi('add')}</button></div>`;
   if(!config) return '';
-  return `<div class="floating-add"><span class="floating-add-label">${esc(config.label)}</span><button class="floating-add-button" type="button" data-action="add" data-type="${config.type}" aria-label="${esc(config.label)}">+</button></div>`;
+  return `<div class="floating-add"><span class="floating-add-label">${esc(config.label)}</span><button class="floating-add-button" type="button" data-action="add" data-type="${config.type}" aria-label="${esc(config.label)}">${mi('add')}</button></div>`;
 }
 function lastUsed(entity, field, fallback) {
   const values = state && state.lastUsedDefaults && state.lastUsedDefaults[entity];
@@ -505,7 +516,7 @@ function pageHeading(eyebrow,title,description,actions='') {
   return `<div class="page-heading"><div><div class="eyebrow">${esc(eyebrow)}</div><h1>${esc(title)}</h1><p class="page-description">${esc(description)}</p></div>${actions?`<div class="heading-actions">${actions}</div>`:''}</div>`;
 }
 function actionButtons(type,id) {
-  return `<div class="actions-cell"><button class="button button-quiet button-icon" title="Duplicar" aria-label="Duplicar" data-action="duplicate" data-type="${esc(type)}" data-id="${esc(id)}">⧉</button><button class="button button-danger button-icon" title="Excluir" aria-label="Excluir" data-action="delete" data-type="${esc(type)}" data-id="${esc(id)}">×</button></div>`;
+  return `<div class="actions-cell"><button class="button button-quiet button-icon" title="Duplicar" aria-label="Duplicar" data-action="duplicate" data-type="${esc(type)}" data-id="${esc(id)}">${mi('content_copy')}</button><button class="button button-danger button-icon" title="Excluir" aria-label="Excluir" data-action="delete" data-type="${esc(type)}" data-id="${esc(id)}">${mi('delete_outline')}</button></div>`;
 }
 function input(entity,id,field,value,options={}) {
   const type = options.type || 'text';
@@ -545,10 +556,12 @@ function render() {
       const selector=`[data-sort-list="${targetInfo.collection}"][data-sort-item="${CSS.escape(targetInfo.id)}"]`;
       const target=main.querySelector(selector);
       if(!target) return;
-      target.scrollIntoView({behavior:'smooth',block:'center'});
-      target.classList.add('new-item-highlight');
-      window.setTimeout(()=>target.classList.remove('new-item-highlight'),2200);
-      const field=target.querySelector('.recipe-card-details:not([hidden]) .field, .field');
+      const editorPanel=main.querySelector('.recipe-expanded-panel');
+      const scrollTarget=editorPanel || target;
+      scrollTarget.scrollIntoView({behavior:'smooth',block:'center'});
+      scrollTarget.classList.add('new-item-highlight');
+      window.setTimeout(()=>scrollTarget.classList.remove('new-item-highlight'),2200);
+      const field=editorPanel?.querySelector('.field') || target.querySelector('.recipe-card-details:not([hidden]) .field, .field');
       if(field) window.setTimeout(()=>field.focus({preventScroll:true}),280);
     });
   }
@@ -565,7 +578,7 @@ function renderHome() {
       <div class="card kpi"><div class="kpi-label">Sabores</div><div class="kpi-value">${c.cookies}</div><div class="kpi-caption">Fichas de custo cadastradas</div></div>
       <div class="card kpi"><div class="kpi-label">Kits de venda</div><div class="kpi-value">${c.kits}</div><div class="kpi-caption">Combos configurados</div></div>
     </div>
-    <div class="callout" style="margin-top:16px"><div class="callout-icon">✓</div><div><strong>Como o cálculo funciona</strong><p>Insumos → massa, recheio e finalização → custo por cookie → preço sugerido, margem e preço para plataforma. Cadastros podem ser adicionados, duplicados ou excluídos sem depender da posição na tabela.</p></div></div>
+    <div class="callout" style="margin-top:16px"><div class="callout-icon">${mi('check_circle')}</div><div><strong>Como o cálculo funciona</strong><p>Insumos → massa, recheio e finalização → custo por cookie → preço sugerido, margem e preço para plataforma. Cadastros podem ser adicionados, duplicados ou excluídos sem depender da posição na tabela.</p></div></div>
     ${missing?`<div class="notice notice-danger" style="margin-top:13px">${missing} sabor(es) estão sem massa ou recheio associado. Revise a aba Custo por cookie para completar os vínculos.</div>`:''}
     <div class="section-head"><div><h2>Resumo por sabor</h2><p>Valores calculados a partir dos dados cadastrados.</p></div><button class="button button-quiet" data-action="go" data-view="prices">Ver precificação ↗</button></div>
     <div class="card card-pad"><div class="home-price-row"><div class="home-price-label">Sabor</div><div class="home-price-label">Custo total</div><div class="home-price-label">Preço sugerido</div><div class="home-price-label hide-mobile">Preço atual</div></div>
@@ -607,74 +620,102 @@ function componentRows(type, recipe, components) {
     return `<div class="recipe-line">
       ${select(entity,recipe.id,'ingredientId',comp.ingredientId,sortedRecords('ingredients',state.ingredients).map(i=>({id:i.id,name:i.name})),{className:'field field-sm field-select',placeholder:'Selecione insumo',allowBlank:true,subId:comp.id})}
       <div class="qty-control">${input(entity,recipe.id,'qty',comp.qty,{type:'number',step:rowUnit==='un'?'1':'0.01',min:0,className:'field field-sm field-number qty-field',subId:comp.id})}<span class="unit-suffix">${esc(rowUnit)}</span></div>
-      <button class="button button-danger button-icon" title="Remover ingrediente da receita" aria-label="Remover ingrediente" data-action="${removeAction}" data-id="${esc(recipe.id)}" data-subid="${esc(comp.id)}">×</button>
+      <button class="button button-danger button-icon" title="Remover ingrediente da receita" aria-label="Remover ingrediente" data-action="${removeAction}" data-id="${esc(recipe.id)}" data-subid="${esc(comp.id)}">${mi('close')}</button>
     </div>`;
   }).join('');
   return `<div class="recipe-line-head"><span>Ingrediente</span><span style="text-align:right">Quantidade na unidade cadastrada</span><span></span></div>${rows||'<p class="muted small">Nenhum ingrediente adicionado.</p>'}`;
 }
+function renderDoughEditor(dough) {
+  const stats=doughStats(dough);
+  return `<section class="card recipe-card recipe-expanded-panel" aria-label="Ficha expandida da massa ${esc(dough.name||'')}">
+    <div class="recipe-expanded-heading">
+      <div class="recipe-expanded-title-group"><span class="composition-tag recipe-kind-dough">Ficha expandida</span><span class="muted small">Edite os dados da receita selecionada.</span></div>
+      <div class="recipe-expanded-actions"><button class="button button-quiet button-small" type="button" data-action="toggle-card" data-id="${esc(dough.id)}">${mi('expand_less')} Recolher</button>${actionButtons('dough',dough.id)}</div>
+    </div>
+    <div class="recipe-editor-overview">
+      <div class="form-field recipe-name-field"><label class="label">Nome da massa</label>${input('dough',dough.id,'name',dough.name,{className:'field field-name'})}</div>
+      <div class="form-field"><label class="label">Rendimento</label>${input('dough',dough.id,'yield',dough.yield,{type:'number',step:'1',min:0,className:'field field-sm field-number'})}</div>
+      <div class="recipe-stat"><span>Custo da receita</span><strong>${money(stats.cost)}</strong></div>
+      <div class="recipe-stat"><span>Custo por cookie</span><strong>${money(stats.unitCost)}</strong></div>
+    </div>
+    <div class="recipe-list"><div class="recipe-list-top"><div><h3>Ingredientes da receita</h3><div class="muted small">Informe em g, ml ou un. Mesmo comprando o insumo em kg, a receita usa gramas.</div></div><button class="button button-quiet button-small" data-action="add-dough-component" data-id="${esc(dough.id)}">${mi('add')} Ingrediente</button></div>
+      ${componentRows('dough',dough,dough.components||[])}
+    </div>
+    <div class="recipe-footer"><span>Quantidade total registrada: <strong>${decimal(stats.totalQty,2)}</strong></span><span>Rendimento: <strong>${decimal(stats.yield,0)} cookies</strong></span><span>Custo da receita: <strong>${money(stats.cost)}</strong></span></div>
+  </section>`;
+}
 function renderDoughs() {
   const items=sortedRecords('doughs',state.doughs);
+  const activeDough=items.find(item=>expandedRecipeCards.has(item.id));
   const cards = items.map((dough,index)=>{
-    const stats = doughStats(dough);
-    const expanded=expandedRecipeCards.has(dough.id);
-    return `<section class="card recipe-card recipe-tile ${expanded?'is-expanded':''}" data-sort-list="doughs" data-sort-item="${esc(dough.id)}">
+    const stats=doughStats(dough);
+    const expanded=activeDough?.id===dough.id;
+    return `<section class="card recipe-card recipe-tile ${expanded?'is-selected':''}" data-sort-list="doughs" data-sort-item="${esc(dough.id)}">
       <div class="recipe-tile-top">${sortItemControls('doughs',dough.id,index,items.length)}
         <button type="button" class="recipe-card-toggle" data-action="toggle-card" data-id="${esc(dough.id)}" aria-expanded="${expanded}">
           <span class="recipe-card-title">${esc(dough.name||'Massa sem nome')}</span>
           <span class="recipe-card-meta"><span>${decimal(stats.yield,0)} cookies</span><span>${money(stats.cost)} / receita</span><strong>${money(stats.unitCost)} / cookie</strong></span>
-          <span class="expand-caret" aria-hidden="true">${expanded?'−':'+'}</span>
+          <span class="expand-caret" aria-hidden="true">${mi(expanded?'expand_less':'expand_more')}</span>
         </button>
-        <div class="actions-cell">${actionButtons('dough',dough.id)}</div>
-      </div>
-      <div class="recipe-card-details" ${expanded?'':'hidden'}>
-        <div class="card-header recipe-detail-header"><div style="flex:1;min-width:190px"><label class="label">Nome da massa</label>${input('dough',dough.id,'name',dough.name,{className:'field field-name'})}</div>
-          <div class="recipe-summary"><div class="recipe-stat"><span>Rendimento</span>${input('dough',dough.id,'yield',dough.yield,{type:'number',step:'1',min:0,className:'field field-sm field-number'})}</div><div class="recipe-stat"><span>Custo da receita</span><strong>${money(stats.cost)}</strong></div><div class="recipe-stat"><span>Custo por cookie</span><strong>${money(stats.unitCost)}</strong></div></div>
-        </div>
-        <div class="recipe-list"><div class="recipe-list-top"><div><h3>Ingredientes da receita</h3><div class="muted small">Informe em g, ml ou un. Mesmo comprando o insumo em kg, a receita usa gramas.</div></div><button class="button button-quiet button-small" data-action="add-dough-component" data-id="${esc(dough.id)}">+ Ingrediente</button></div>
-          ${componentRows('dough',dough,dough.components||[])}
-        </div>
-        <div class="recipe-footer"><span>Quantidade total registrada: <strong>${decimal(stats.totalQty,2)}</strong></span><span>Rendimento: <strong>${decimal(stats.yield,0)} cookies</strong></span><span>Custo da receita: <strong>${money(stats.cost)}</strong></span></div>
+        ${actionButtons('dough',dough.id)}
       </div>
     </section>`;
   }).join('');
   return `${pageHeading('FICHA TÉCNICA','Massas','Informe quanto de cada insumo entra em uma receita e quantos cookies essa receita rende. O custo é calculado pela composição cadastrada.')}
     ${sortToolbar('doughs')}
     <div class="recipe-grid">${cards||'<div class="empty-state"><strong>Nenhuma massa cadastrada</strong>Adicione uma massa para começar.</div>'}</div>
+    ${activeDough?renderDoughEditor(activeDough):''}
     <p class="bottom-note">O custo da receita soma quantidade utilizada × custo por unidade de cada insumo. O custo por cookie é o custo da receita dividido pelo rendimento informado. O sistema não presume um rendimento fixo.</p>`;
+}
+function renderFillingEditor(filling) {
+  const stats=fillingStats(filling);
+  const kind=filling.kind==='finishing'?'finishing':'filling';
+  const kindLabel=kind==='finishing'?'Finalização':'Recheio';
+  return `<section class="card recipe-card recipe-expanded-panel" aria-label="Ficha expandida da composição ${esc(filling.name||'')}">
+    <div class="recipe-expanded-heading">
+      <div class="recipe-expanded-title-group"><span class="composition-tag ${kind}">Ficha expandida · ${kindLabel}</span><span class="muted small">Edite a composição selecionada.</span></div>
+      <div class="recipe-expanded-actions"><button class="button button-quiet button-small" type="button" data-action="toggle-card" data-id="${esc(filling.id)}">${mi('expand_less')} Recolher</button>${actionButtons('filling',filling.id)}</div>
+    </div>
+    <div class="recipe-editor-overview filling-editor-overview">
+      <div class="form-field recipe-name-field"><label class="label">Nome da composição</label>${input('filling',filling.id,'name',filling.name,{className:'field field-name'})}<div class="helper">${esc(filling.note||'Custo por unidade de cookie.')}</div></div>
+      <div class="form-field"><label class="label">Tipo</label>${select('filling',filling.id,'kind',kind,[{id:'filling',name:'Recheio'},{id:'finishing',name:'Finalização'}],{className:'field field-sm field-select'})}</div>
+      <div class="recipe-stat"><span>Insumos</span><strong>${(filling.components||[]).length}</strong></div>
+      <div class="recipe-stat"><span>Outros custos</span><strong>${money(stats.other)}</strong></div>
+      <div class="recipe-stat"><span>Custo por cookie</span><strong>${money(stats.cost)}</strong></div>
+    </div>
+    <div class="recipe-list"><div class="recipe-list-top"><div><h3>Composição de ${kindLabel.toLowerCase()}</h3><div class="muted small">Informe a quantidade usada em um cookie, sempre em g, ml ou un. Uma composição pode ter vários ingredientes.</div></div><button class="button button-quiet button-small" data-action="add-filling-component" data-id="${esc(filling.id)}">${mi('add')} Ingrediente</button></div>
+      ${componentRows('filling',filling,filling.components||[])}
+      <div class="divider"></div><div class="form-grid filling-extra-fields"><div class="form-field"><label class="label">Outros custos por cookie (R$)</label>${input('filling',filling.id,'other',filling.other,{type:'number',step:'0.01',min:0,className:'field field-money'})}<div class="helper">Valor direto por cookie, quando aplicável.</div></div><div class="form-field"><label class="label">Observação</label>${input('filling',filling.id,'note',filling.note||'',{className:'field',placeholder:'Opcional'})}</div></div>
+    </div>
+    <div class="recipe-footer"><span>Custo dos ingredientes: <strong>${money(stats.gramCost)}</strong></span><span>Outros: <strong>${money(stats.other)}</strong></span><span>Custo da composição: <strong>${money(stats.cost)}</strong></span></div>
+  </section>`;
 }
 function renderFillings() {
   const items=sortedRecords('fillings',state.fillings);
+  const activeFilling=items.find(item=>expandedRecipeCards.has(item.id));
   const cards = items.map((filling,index)=>{
-    const stats = fillingStats(filling);
-    const expanded=expandedRecipeCards.has(filling.id);
+    const stats=fillingStats(filling);
+    const expanded=activeFilling?.id===filling.id;
     const kind=filling.kind==='finishing'?'finishing':'filling';
     const kindLabel=kind==='finishing'?'Finalização':'Recheio';
-    return `<section class="card recipe-card recipe-tile ${expanded?'is-expanded':''}" data-sort-list="fillings" data-sort-item="${esc(filling.id)}">
+    return `<section class="card recipe-card recipe-tile ${expanded?'is-selected':''}" data-sort-list="fillings" data-sort-item="${esc(filling.id)}">
       <div class="recipe-tile-top">${sortItemControls('fillings',filling.id,index,items.length)}
         <button type="button" class="recipe-card-toggle" data-action="toggle-card" data-id="${esc(filling.id)}" aria-expanded="${expanded}">
           <span class="recipe-card-title">${esc(filling.name||'Composição sem nome')}</span>
           <span class="recipe-card-meta"><span class="composition-tag ${kind}">${kindLabel}</span><span>${(filling.components||[]).length} ingredientes</span><strong>${money(stats.cost)} / cookie</strong></span>
-          <span class="expand-caret" aria-hidden="true">${expanded?'−':'+'}</span>
+          <span class="expand-caret" aria-hidden="true">${mi(expanded?'expand_less':'expand_more')}</span>
         </button>
-        <div class="actions-cell">${actionButtons('filling',filling.id)}</div>
-      </div>
-      <div class="recipe-card-details" ${expanded?'':'hidden'}>
-        <div class="card-header recipe-detail-header"><div style="flex:1;min-width:185px"><label class="label">Nome da composição</label>${input('filling',filling.id,'name',filling.name,{className:'field field-name'})}<div class="helper">${esc(filling.note||'Custo por unidade de cookie.')}</div></div>
-          <div class="recipe-summary"><div class="recipe-stat"><span>Tipo</span>${select('filling',filling.id,'kind',kind,[{id:'filling',name:'Recheio'},{id:'finishing',name:'Finalização'}],{className:'field field-sm field-select'})}</div><div class="recipe-stat"><span>Insumos</span><strong>${(filling.components||[]).length}</strong></div><div class="recipe-stat"><span>Outros custos</span><strong>${money(stats.other)}</strong></div><div class="recipe-stat"><span>Custo por cookie</span><strong>${money(stats.cost)}</strong></div></div>
-        </div>
-        <div class="recipe-list"><div class="recipe-list-top"><div><h3>Composição de ${kindLabel.toLowerCase()}</h3><div class="muted small">Informe a quantidade usada em um cookie, sempre em g, ml ou un. Uma composição pode ter vários ingredientes.</div></div><button class="button button-quiet button-small" data-action="add-filling-component" data-id="${esc(filling.id)}">+ Ingrediente</button></div>
-          ${componentRows('filling',filling,filling.components||[])}
-          <div class="divider"></div><div class="form-grid"><div class="form-field"><label class="label">Outros custos por cookie (R$)</label>${input('filling',filling.id,'other',filling.other,{type:'number',step:'0.01',min:0,className:'field field-money'})}<div class="helper">Valor direto por cookie, quando aplicável.</div></div><div class="form-field" style="grid-column:span 2"><label class="label">Observação</label>${input('filling',filling.id,'note',filling.note||'',{className:'field',placeholder:'Opcional'})}</div></div>
-        </div>
-        <div class="recipe-footer"><span>Custo dos ingredientes: <strong>${money(stats.gramCost)}</strong></span><span>Outros: <strong>${money(stats.other)}</strong></span><span>Custo da composição: <strong>${money(stats.cost)}</strong></span></div>
+        ${actionButtons('filling',filling.id)}
       </div>
     </section>`;
   }).join('');
   return `${pageHeading('FICHA TÉCNICA','Recheios','Cadastre recheios e finalizações na mesma aba. Cada composição pode reunir vários ingredientes e é calculada individualmente por cookie.')}
     ${sortToolbar('fillings')}
     <div class="recipe-grid">${cards||'<div class="empty-state"><strong>Nenhuma composição cadastrada</strong>Adicione um recheio ou uma finalização para começar.</div>'}</div>
+    ${activeFilling?renderFillingEditor(activeFilling):''}
     <p class="bottom-note">Custo por cookie = soma de quantidade usada × preço por unidade dos insumos + outros custos por cookie. Finalizações são cadastradas aqui, mas selecionadas separadamente na aba Custo por cookie.</p>`;
 }
+
 function packagingComponentRows(kit) {
   const rows=(kit.components||[]).map(component=>{
     const item=findById(state.packagings,component.packagingId);
@@ -682,7 +723,7 @@ function packagingComponentRows(kit) {
       ${select('packagingComponent',kit.id,'packagingId',component.packagingId,sortedRecords('packagings',state.packagings).map(p=>({id:p.id,name:p.name})),{className:'field field-sm field-select',placeholder:'Selecione embalagem',allowBlank:true,subId:component.id})}
       <div class="qty-control">${input('packagingComponent',kit.id,'qty',component.qty,{type:'number',step:'0.01',min:0,className:'field field-sm field-number qty-field',subId:component.id})}<span class="unit-suffix">un/cookie</span></div>
       <div class="small muted num">${item?unitCostText(packagingUnitCost(item),'un'):'Sem embalagem selecionada'}</div>
-      <button class="button button-danger button-icon" title="Remover item do kit" aria-label="Remover embalagem do kit" data-action="remove-packaging-component" data-id="${esc(kit.id)}" data-subid="${esc(component.id)}">×</button>
+      <button class="button button-danger button-icon" title="Remover item do kit" aria-label="Remover embalagem do kit" data-action="remove-packaging-component" data-id="${esc(kit.id)}" data-subid="${esc(component.id)}">${mi('close')}</button>
     </div>`;
   }).join('');
   return `<div class="recipe-line-head packaging-line-head"><span>Item de embalagem</span><span>Quantidade por cookie</span><span>Custo unitário</span><span></span></div>${rows||'<p class="muted small">Nenhuma embalagem nesta combinação.</p>'}`;
@@ -826,7 +867,7 @@ function duplicateRecord(type,id) {
   copy.name = `${source.name || 'Item'} (cópia)`;
   if (type==='dough' || type==='filling' || type==='packagingKit') copy.components=(source.components||[]).map(c=>({...c,id:makeId(type==='dough'?'dc':type==='filling'?'fc':'pack-component')}));
   list.splice(list.findIndex(x=>x.id===id)+1,0,copy);
-  if(type==='dough'||type==='filling') expandedRecipeCards.add(copy.id);
+  if(type==='dough'||type==='filling') { expandedRecipeCards.clear(); expandedRecipeCards.add(copy.id); }
   const collections={ingredient:'ingredients',dough:'doughs',filling:'fillings',cookie:'cookies',kit:'kits',packaging:'packagings',packagingKit:'packagingKits'};
   pendingScrollTo={collection:collections[type],id:copy.id};
   saveState(); render(); showToast('Item duplicado.');
@@ -865,8 +906,8 @@ function addRecord(type) {
     packQty:fieldDefault('ingredient','packQty',state.ingredients,1000),
     unit:fieldDefault('ingredient','unit',state.ingredients,'g'),note:''
   });
-  if (type==='dough') { state.doughs.push({id,name:'Nova massa',yield:fieldDefault('dough','yield',state.doughs,1),components:[]}); expandedRecipeCards.add(id); }
-  if (type==='filling') { state.fillings.push({id,name:'Nova composição',kind:fieldDefault('filling','kind',state.fillings,'filling'),other:fieldDefault('filling','other',state.fillings,0),note:'',components:[]}); expandedRecipeCards.add(id); }
+  if (type==='dough') { state.doughs.push({id,name:'Nova massa',yield:fieldDefault('dough','yield',state.doughs,1),components:[]}); expandedRecipeCards.clear(); expandedRecipeCards.add(id); }
+  if (type==='filling') { state.fillings.push({id,name:'Nova composição',kind:fieldDefault('filling','kind',state.fillings,'filling'),other:fieldDefault('filling','other',state.fillings,0),note:'',components:[]}); expandedRecipeCards.clear(); expandedRecipeCards.add(id); }
   if (type==='cookie') state.cookies.push({
     id,name:'Novo sabor',
     doughId:relationDefault('cookie','doughId',state.cookies,state.doughs,state.doughs[0]?.id||''),
@@ -1072,7 +1113,7 @@ function handleAction(button) {
   else if(action==='toggle-add-menu') { floatingMenuOpen=!floatingMenuOpen; render(); }
   else if(action==='toggle-mobile-drawer') toggleMobileDrawer();
   else if(action==='close-mobile-drawer') closeMobileDrawer();
-  else if(action==='toggle-card') { const cardId=id; if(expandedRecipeCards.has(cardId)) expandedRecipeCards.delete(cardId); else expandedRecipeCards.add(cardId); render(); }
+  else if(action==='toggle-card') { const cardId=id; if(expandedRecipeCards.has(cardId)) expandedRecipeCards.delete(cardId); else { expandedRecipeCards.clear(); expandedRecipeCards.add(cardId); } render(); }
   else if(action==='move-item') moveItem(button.dataset.listKey,id,button.dataset.direction);
   else if(action==='duplicate') duplicateRecord(type,id);
   else if(action==='delete') deleteRecord(type,id);
@@ -1184,7 +1225,7 @@ function renderAuthView(view='login', message='', messageType='info') {
     content = `<div class="auth-card auth-loading"><div class="auth-spinner"></div><h1>Conectando ao Cookie Pricer</h1><p>Verificando seu acesso e buscando seus dados na nuvem…</p></div>`;
   } else if (view === 'login') {
     content = `<div class="auth-card">
-      <div class="auth-brand"><div class="auth-brand-mark">CP</div><div><strong>Cookie Pricer</strong><span>Ficha técnica e precificação</span></div></div>
+      <div class="auth-brand"><div class="auth-brand-mark" aria-hidden="true">${mi('cookie')}</div><div><strong>Cookie Pricer</strong><span>Ficha técnica e precificação</span></div></div>
       <div class="auth-eyebrow">ACESSO PRIVADO</div><h1>Bem-vinda de volta</h1><p class="auth-description">Entre para acessar suas receitas, custos e preços em qualquer dispositivo.</p>
       ${notice}
       <form id="login-form" class="auth-form">
@@ -1200,7 +1241,7 @@ function renderAuthView(view='login', message='', messageType='info') {
     </div>`;
   } else if (view === 'forgot') {
     content = `<div class="auth-card">
-      <div class="auth-brand"><div class="auth-brand-mark">CP</div><div><strong>Cookie Pricer</strong><span>Recuperação de acesso</span></div></div>
+      <div class="auth-brand"><div class="auth-brand-mark" aria-hidden="true">${mi('cookie')}</div><div><strong>Cookie Pricer</strong><span>Recuperação de acesso</span></div></div>
       <div class="auth-eyebrow">PRIMEIRO ACESSO OU RECUPERAÇÃO</div><h1>Definir ou recuperar senha</h1><p class="auth-description">Informe o e-mail da sua conta. Enviaremos um link seguro para você criar uma senha.</p>
       ${notice}
       <form id="recovery-form" class="auth-form">
@@ -1211,7 +1252,7 @@ function renderAuthView(view='login', message='', messageType='info') {
     </div>`;
   } else if (view === 'set-password') {
     content = `<div class="auth-card">
-      <div class="auth-brand"><div class="auth-brand-mark">CP</div><div><strong>Cookie Pricer</strong><span>Configuração da conta</span></div></div>
+      <div class="auth-brand"><div class="auth-brand-mark" aria-hidden="true">${mi('cookie')}</div><div><strong>Cookie Pricer</strong><span>Configuração da conta</span></div></div>
       <div class="auth-eyebrow">PROTEJA SUA CONTA</div><h1>Crie sua senha</h1><p class="auth-description">Escolha uma senha com pelo menos 8 caracteres. Ela será usada no acesso por e-mail.</p>
       ${notice}
       <form id="set-password-form" class="auth-form">
@@ -1223,7 +1264,7 @@ function renderAuthView(view='login', message='', messageType='info') {
   } else if (view === 'migration') {
     const snapshot = pendingLocalData || state || {};
     content = `<div class="auth-card">
-      <div class="auth-brand"><div class="auth-brand-mark">CP</div><div><strong>Cookie Pricer</strong><span>Primeira sincronização</span></div></div>
+      <div class="auth-brand"><div class="auth-brand-mark" aria-hidden="true">${mi('cookie')}</div><div><strong>Cookie Pricer</strong><span>Primeira sincronização</span></div></div>
       <div class="auth-eyebrow">MIGRAÇÃO DOS SEUS CADASTROS</div><h1>Encontramos seus dados neste navegador</h1><p class="auth-description">Vamos transferir seus cadastros atuais para sua conta. A cópia local será mantida como proteção.</p>
       <div class="auth-data-summary">${esc(summarizeData(snapshot))}</div>${notice}
       <button class="auth-primary" type="button" data-auth-action="migrate-local">Transferir meus dados para a nuvem</button>
@@ -1232,7 +1273,7 @@ function renderAuthView(view='login', message='', messageType='info') {
     </div>`;
   } else if (view === 'conflict') {
     content = `<div class="auth-card">
-      <div class="auth-brand"><div class="auth-brand-mark">CP</div><div><strong>Cookie Pricer</strong><span>Conferência de sincronização</span></div></div>
+      <div class="auth-brand"><div class="auth-brand-mark" aria-hidden="true">${mi('cookie')}</div><div><strong>Cookie Pricer</strong><span>Conferência de sincronização</span></div></div>
       <div class="auth-eyebrow">DUAS VERSÕES ENCONTRADAS</div><h1>Qual versão deseja manter?</h1><p class="auth-description">Encontramos alterações neste navegador e dados já salvos na nuvem. Escolha qual conjunto será a versão principal.</p>
       <div class="auth-choice-grid"><div><strong>Neste dispositivo</strong><span>${esc(summarizeData(pendingLocalData))}</span></div><div><strong>Na nuvem</strong><span>${esc(summarizeData(pendingCloudData))}</span></div></div>
       ${notice}
@@ -1242,7 +1283,7 @@ function renderAuthView(view='login', message='', messageType='info') {
     </div>`;
   } else if (view === 'connection-error') {
     content = `<div class="auth-card">
-      <div class="auth-brand"><div class="auth-brand-mark">CP</div><div><strong>Cookie Pricer</strong><span>Conexão segura</span></div></div>
+      <div class="auth-brand"><div class="auth-brand-mark" aria-hidden="true">${mi('cookie')}</div><div><strong>Cookie Pricer</strong><span>Conexão segura</span></div></div>
       <div class="auth-eyebrow">NÃO FOI POSSÍVEL CARREGAR OS DADOS</div><h1>Vamos tentar novamente</h1><p class="auth-description">Sua conta foi autenticada, mas não conseguimos consultar a tabela na nuvem. Seus dados locais não foram substituídos.</p>
       ${notice}<button class="auth-primary" type="button" data-auth-action="retry-data">Tentar novamente</button>
       <button class="auth-link" type="button" data-auth-action="signout">Sair da conta</button>

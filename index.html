@@ -16,9 +16,9 @@
   <div id="app-root" hidden>
   <div class="app-shell">
     <header class="topbar">
-      <button class="mobile-menu-toggle" type="button" data-action="toggle-mobile-drawer" aria-label="Abrir menu" aria-expanded="false">☰</button>
+      <button class="mobile-menu-toggle" type="button" data-action="toggle-mobile-drawer" aria-label="Abrir menu" aria-expanded="false"><span class="material-symbols-outlined" aria-hidden="true">menu</span></button>
       <div class="brand-lockup">
-        <div class="brand-mark" aria-hidden="true">CP</div>
+        <div class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">cookie</span></div>
         <div>
           <div class="brand-title">Cookie Pricer</div>
           <div class="brand-subtitle">Ficha técnica e precificação de cookies</div>
@@ -31,7 +31,7 @@
         <input id="import-file" type="file" accept="application/json,.json" hidden>
         <span id="account-email" class="account-email"></span>
         <button id="link-google-button" class="button button-quiet" data-action="link-google" hidden>Vincular Google</button>
-        <span id="google-linked-status" class="google-linked-status" hidden><span aria-hidden="true">✓</span> Google vinculado</span>
+        <span id="google-linked-status" class="google-linked-status" hidden><span class="material-symbols-outlined" aria-hidden="true">check_circle</span> Google vinculado</span>
         <button class="button button-quiet" data-action="signout">Sair</button>
       </div>
     </header>
@@ -39,18 +39,18 @@
     <div class="layout">
       <aside class="sidebar">
         <div class="sidebar-brand">
-          <div class="brand-mark" aria-hidden="true">CP</div>
+          <div class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">cookie</span></div>
           <div><div class="brand-title">Cookie Pricer</div><div class="brand-subtitle">Ficha técnica e custos</div></div>
         </div>
         <div class="sidebar-label">SEU SISTEMA</div>
         <nav class="nav-list" aria-label="Navegação principal">
-          <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span>Comece aqui</button>
-          <button class="nav-item" data-view="ingredients"><span class="nav-icon">◈</span>Insumos</button>
-          <button class="nav-item" data-view="doughs"><span class="nav-icon">◉</span>Massas</button>
-          <button class="nav-item" data-view="fillings"><span class="nav-icon">●</span>Recheios e finalizações</button>
-          <button class="nav-item" data-view="packaging"><span class="nav-icon">▧</span>Embalagens</button>
-          <button class="nav-item" data-view="cookies"><span class="nav-icon">▦</span>Custo por cookie</button>
-          <button class="nav-item" data-view="prices"><span class="nav-icon">↗</span>Preço e kits de venda</button>
+          <button class="nav-item active" data-view="home"><span class="nav-icon material-symbols-outlined" aria-hidden="true">home</span>Comece aqui</button>
+          <button class="nav-item" data-view="ingredients"><span class="nav-icon material-symbols-outlined" aria-hidden="true">grocery</span>Insumos</button>
+          <button class="nav-item" data-view="doughs"><span class="nav-icon material-symbols-outlined" aria-hidden="true">bakery_dining</span>Massas</button>
+          <button class="nav-item" data-view="fillings"><span class="nav-icon material-symbols-outlined" aria-hidden="true">icecream</span>Recheios e finalizações</button>
+          <button class="nav-item" data-view="packaging"><span class="nav-icon material-symbols-outlined" aria-hidden="true">inventory_2</span>Embalagens</button>
+          <button class="nav-item" data-view="cookies"><span class="nav-icon material-symbols-outlined" aria-hidden="true">calculate</span>Custo por cookie</button>
+          <button class="nav-item" data-view="prices"><span class="nav-icon material-symbols-outlined" aria-hidden="true">sell</span>Preço e kits de venda</button>
         </nav>
         <div class="sidebar-bottom">
           <div class="sidebar-note">Acesso privado. Seus cadastros são sincronizados com sua conta e também podem ser exportados em backup.</div>
@@ -65,23 +65,23 @@
     <div class="mobile-drawer-backdrop" data-action="close-mobile-drawer" aria-hidden="true"></div>
     <aside id="mobile-drawer" class="mobile-drawer" aria-label="Menu principal" aria-hidden="true">
       <div class="mobile-drawer-head">
-        <div class="brand-mark" aria-hidden="true">CP</div>
+        <div class="brand-mark" aria-hidden="true"><span class="material-symbols-outlined">cookie</span></div>
         <div><strong>Cookie Pricer</strong><small>Seu sistema</small></div>
-        <button type="button" class="button button-icon mobile-drawer-close" data-action="close-mobile-drawer" aria-label="Fechar menu">×</button>
+        <button type="button" class="button button-icon mobile-drawer-close" data-action="close-mobile-drawer" aria-label="Fechar menu"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
       </div>
       <div class="mobile-drawer-account" id="mobile-account-email"></div>
       <nav class="nav-list mobile-drawer-nav" aria-label="Todos os módulos">
-        <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span>Comece aqui</button>
-        <button class="nav-item" data-view="ingredients"><span class="nav-icon">◈</span>Insumos</button>
-        <button class="nav-item" data-view="doughs"><span class="nav-icon">◉</span>Massas</button>
-        <button class="nav-item" data-view="fillings"><span class="nav-icon">●</span>Recheios e finalizações</button>
-        <button class="nav-item" data-view="packaging"><span class="nav-icon">▧</span>Embalagens</button>
-        <button class="nav-item" data-view="cookies"><span class="nav-icon">▦</span>Custo por cookie</button>
-        <button class="nav-item" data-view="prices"><span class="nav-icon">↗</span>Preço e kits de venda</button>
+        <button class="nav-item active" data-view="home"><span class="nav-icon material-symbols-outlined" aria-hidden="true">home</span>Comece aqui</button>
+        <button class="nav-item" data-view="ingredients"><span class="nav-icon material-symbols-outlined" aria-hidden="true">grocery</span>Insumos</button>
+        <button class="nav-item" data-view="doughs"><span class="nav-icon material-symbols-outlined" aria-hidden="true">bakery_dining</span>Massas</button>
+        <button class="nav-item" data-view="fillings"><span class="nav-icon material-symbols-outlined" aria-hidden="true">icecream</span>Recheios e finalizações</button>
+        <button class="nav-item" data-view="packaging"><span class="nav-icon material-symbols-outlined" aria-hidden="true">inventory_2</span>Embalagens</button>
+        <button class="nav-item" data-view="cookies"><span class="nav-icon material-symbols-outlined" aria-hidden="true">calculate</span>Custo por cookie</button>
+        <button class="nav-item" data-view="prices"><span class="nav-icon material-symbols-outlined" aria-hidden="true">sell</span>Preço e kits de venda</button>
       </nav>
       <div class="mobile-drawer-account-actions">
         <button class="button button-quiet" type="button" data-action="link-google" id="mobile-link-google-button" hidden>Vincular Google</button>
-        <span class="google-linked-status" id="mobile-google-linked-status" hidden><span aria-hidden="true">✓</span> Google vinculado</span>
+        <span class="google-linked-status" id="mobile-google-linked-status" hidden><span class="material-symbols-outlined" aria-hidden="true">check_circle</span> Google vinculado</span>
         <button class="button button-quiet" type="button" data-action="export">Exportar backup</button>
         <button class="button button-quiet" type="button" data-action="import-trigger">Importar backup</button>
         <button class="button button-quiet" type="button" data-action="reset">Restaurar dados de exemplo</button>
@@ -89,11 +89,11 @@
       </div>
     </aside>
     <nav class="mobile-bottom-nav" aria-label="Acesso rápido">
-      <button class="nav-item active" data-view="home"><span>⌂</span>Início</button>
-      <button class="nav-item" data-view="ingredients"><span>◈</span>Insumos</button>
-      <button class="nav-item" data-view="cookies"><span>▦</span>Custos</button>
-      <button class="nav-item" data-view="prices"><span>↗</span>Preço</button>
-      <button type="button" data-action="toggle-mobile-drawer"><span>☷</span>Módulos</button>
+      <button class="nav-item active" data-view="home"><span class="material-symbols-outlined" aria-hidden="true">home</span>Início</button>
+      <button class="nav-item" data-view="ingredients"><span class="material-symbols-outlined" aria-hidden="true">grocery</span>Insumos</button>
+      <button class="nav-item" data-view="cookies"><span class="material-symbols-outlined" aria-hidden="true">calculate</span>Custos</button>
+      <button class="nav-item" data-view="prices"><span class="material-symbols-outlined" aria-hidden="true">sell</span>Preço</button>
+      <button type="button" data-action="toggle-mobile-drawer"><span class="material-symbols-outlined" aria-hidden="true">grid_view</span>Módulos</button>
     </nav>
     <div class="save-indicator save-indicator-floating" role="status" aria-live="polite" aria-atomic="true">
       <span class="save-dot" aria-hidden="true"></span>

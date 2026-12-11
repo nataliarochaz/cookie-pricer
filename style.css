@@ -690,3 +690,110 @@ body.mobile-drawer-active { overflow: hidden; }
 @media (max-width: 760px) {
   .mobile-drawer-account-actions .google-linked-status:not([hidden]) { display: inline-flex !important; }
 }
+
+
+/* Refinamento de ícones e edição de receitas, alinhado ao Stitch. */
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  font-feature-settings: 'liga';
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  vertical-align: middle;
+}
+.brand-mark .material-symbols-outlined { font-size: 22px; }
+.auth-brand-mark .material-symbols-outlined { font-size: 24px; }
+.nav-icon.material-symbols-outlined { font-size: 18px; }
+.mobile-bottom-nav .material-symbols-outlined { font-size: 19px; }
+.button-icon .material-symbols-outlined { font-size: 17px; }
+.floating-add-button .material-symbols-outlined { font-size: 31px; }
+.google-linked-status .material-symbols-outlined { font-size: 14px; }
+
+/* Setas e alça permanecem aparentes em qualquer tipo de ordenação. */
+.sort-item-controls { min-width: 76px; gap: 3px; }
+.sort-item-controls .material-symbols-outlined { font-size: 16px; }
+.sort-move, .drag-handle { border-color: var(--line); color: var(--primary-contrast); background: var(--surface-card); }
+.sort-move:disabled { opacity: .28; }
+.sort-item-controls .sort-move:not(:disabled):hover,
+.sort-item-controls .drag-handle:hover { color: var(--on-surface-tint); background: var(--surface-tint); border-color: var(--primary); }
+
+/* Os cards compactos ficam na grade; a ficha aberta aparece abaixo da grade,
+   sem empurrar ou rearranjar os cards para cima. */
+.recipe-grid { align-items: start; }
+.recipe-tile { grid-column: auto !important; }
+.recipe-tile.is-selected { border-color: var(--primary); box-shadow: 0 0 0 1px rgba(217,149,170,.28), var(--shadow); }
+.recipe-tile-top { gap: 8px; min-height: 92px; padding: 11px 10px; }
+.recipe-tile .sort-item-controls { flex: 0 0 25px; min-width: 25px; flex-direction: column; gap: 2px; }
+.recipe-tile .sort-item-controls .drag-handle,
+.recipe-tile .sort-item-controls .sort-move { width: 23px; height: 19px; border: 0; background: transparent; }
+.recipe-tile .sort-item-controls .material-symbols-outlined { font-size: 15px; }
+.recipe-tile .actions-cell { flex: 0 0 auto; }
+.recipe-tile .button-icon { width: 25px; height: 25px; }
+.recipe-card-toggle { gap: 6px; padding-right: 22px; }
+.recipe-card-title { font-size: 13px; }
+.recipe-card-meta { gap: 3px 7px; }
+.recipe-card-meta .composition-tag { font-size: 9px; }
+.recipe-expanded-panel { margin-top: 14px; border: 2px solid var(--primary); border-radius: 14px; overflow: hidden; }
+.recipe-expanded-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 16px; border-bottom: 1px solid var(--outline); background: rgba(247,233,238,.34); }
+.recipe-expanded-title-group, .recipe-expanded-actions { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.recipe-expanded-actions { flex: 0 0 auto; }
+.recipe-expanded-actions .button-small { display: inline-flex; align-items: center; gap: 4px; }
+.recipe-editor-overview { display: grid; grid-template-columns: minmax(220px,2fr) minmax(95px,.55fr) minmax(120px,.65fr) minmax(120px,.7fr); gap: 12px; align-items: end; padding: 14px 16px; border-bottom: 1px solid var(--outline); }
+.filling-editor-overview { grid-template-columns: minmax(190px,2fr) minmax(120px,.65fr) repeat(3,minmax(100px,.55fr)); }
+.recipe-editor-overview .recipe-stat { min-width: 0; padding-bottom: 6px; }
+.recipe-editor-overview .recipe-stat strong { font-size: 17px; }
+.recipe-editor-overview .form-field .helper { margin-top: 4px; }
+.recipe-expanded-panel .recipe-list { padding: 14px 16px 16px; }
+.recipe-expanded-panel .recipe-footer { padding: 10px 16px; }
+.recipe-expanded-panel .recipe-list-top { margin-bottom: 9px; }
+.recipe-expanded-panel .recipe-list-top h3 { margin-bottom: 2px; }
+.recipe-expanded-panel .filling-extra-fields { grid-template-columns: minmax(190px,.8fr) minmax(260px,1.6fr); gap: 12px; }
+.recipe-kind-dough { color: var(--on-surface-tint); background: var(--surface-tint); }
+.callout-icon .material-symbols-outlined { font-size: 20px; }
+@media (max-width: 900px) {
+  .recipe-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .recipe-editor-overview, .filling-editor-overview { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .recipe-name-field { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .recipe-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+  .recipe-tile-top { min-height: 88px; padding: 9px 8px; gap: 5px; }
+  .recipe-tile .sort-item-controls { flex-basis: 21px; min-width: 21px; }
+  .recipe-tile .sort-item-controls .drag-handle,
+  .recipe-tile .sort-item-controls .sort-move { width: 20px; height: 18px; }
+  .recipe-tile .actions-cell { gap: 2px; }
+  .recipe-tile .button-icon { width: 22px; height: 22px; }
+  .recipe-tile .button-icon .material-symbols-outlined { font-size: 15px; }
+  .recipe-card-title { font-size: 12px; }
+  .recipe-card-meta { font-size: 9px; }
+  .recipe-expanded-panel { margin-top: 12px; }
+  .recipe-expanded-heading { padding: 10px 12px; align-items: flex-start; }
+  .recipe-expanded-title-group { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .recipe-expanded-actions { gap: 5px; }
+  .recipe-editor-overview, .filling-editor-overview { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; padding: 12px; }
+  .recipe-editor-overview .recipe-name-field { grid-column: 1 / -1; }
+  .recipe-editor-overview .recipe-stat { padding: 3px 0; }
+  .recipe-expanded-panel .recipe-list { padding: 12px; }
+  .recipe-expanded-panel .recipe-footer { justify-content: flex-start; gap: 8px 14px; padding: 10px 12px; }
+  .recipe-expanded-panel .filling-extra-fields { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) {
+  .recipe-grid { grid-template-columns: 1fr; }
+  .recipe-tile-top { min-height: 78px; }
+  .recipe-editor-overview, .filling-editor-overview { grid-template-columns: 1fr 1fr; }
+  .recipe-editor-overview .recipe-name-field { grid-column: 1 / -1; }
+  .recipe-expanded-heading { flex-wrap: wrap; }
+  .recipe-expanded-actions { margin-left: auto; }
+}
+
+.auth-brand-mark { color: #360B1D; }
