@@ -53,8 +53,28 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .nav-item:hover { background: #eeebe5; color: var(--ink); }
 .nav-item.active { color: var(--accent-dark); background: #e4ece5; font-weight: 750; }
 .nav-icon { width: 18px; text-align: center; font-size: 17px; opacity: .85; }
-.sidebar-bottom { margin-top: auto; padding: 16px 10px 0; border-top: 1px solid var(--line); }
-.save-indicator { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; }
+.sidebar-bottom { margin-top: auto; padding: 16px 10px 64px; border-top: 1px solid var(--line); }
+.save-indicator { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+/* Status de sincronização sempre visível, sem depender da rolagem. */
+.save-indicator-floating {
+  position: fixed;
+  left: 14px;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 45;
+  width: max-content;
+  max-width: min(310px, calc(100vw - 112px));
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid rgba(230, 222, 211, .96);
+  border-radius: 12px;
+  background: rgba(255, 253, 249, .97);
+  box-shadow: 0 8px 24px rgba(52, 42, 31, .13);
+  backdrop-filter: blur(12px);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.save-indicator-floating .save-dot { flex: 0 0 8px; }
 .save-dot { width: 7px; height: 7px; border-radius: 50%; background: #498060; }
 .sidebar-note { color: #8b837a; font-size: 11px; line-height: 1.5; margin: 10px 0 14px; }
 .text-button { border: 0; padding: 0; color: #82776e; background: none; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
@@ -185,6 +205,7 @@ tbody tr:hover td { background: #fffaf2; }
   .header-actions { gap: 5px; }
   .header-actions .button { padding: 8px 9px; font-size: 11px; }
   .google-linked-status { font-size: 10px; padding: 6px 8px; }
+  .save-indicator-floating { left: 10px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: calc(100vw - 92px); min-height: 36px; padding: 8px 10px; font-size: 10px; border-radius: 11px; }
   .layout { display: block; }
   .sidebar { min-height: 0; height: auto; padding: 10px 10px 8px; border-right: 0; border-bottom: 1px solid var(--line); position: sticky; top: 70px; z-index: 9; }
   .sidebar-label, .sidebar-bottom { display: none; }

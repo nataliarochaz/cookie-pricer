@@ -43,7 +43,6 @@
           <button class="nav-item" data-view="prices"><span class="nav-icon">↗</span>Preço</button>
         </nav>
         <div class="sidebar-bottom">
-          <div class="save-indicator"><span class="save-dot"></span><span id="save-status">Verificando sua conta…</span></div>
           <div class="sidebar-note">Acesso privado. Seus cadastros são sincronizados com sua conta e também podem ser exportados em backup.</div>
           <button class="text-button" data-action="reset">Restaurar dados de exemplo</button>
         </div>
@@ -52,6 +51,10 @@
       <main id="main-content" class="main-content" tabindex="-1">
         <noscript>Este sistema precisa de JavaScript ativado no navegador.</noscript>
       </main>
+    </div>
+    <div class="save-indicator save-indicator-floating" role="status" aria-live="polite" aria-atomic="true">
+      <span class="save-dot" aria-hidden="true"></span>
+      <span id="save-status">Verificando sua conta…</span>
     </div>
   </div>
   </div><!-- /app-root -->
