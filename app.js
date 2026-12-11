@@ -433,6 +433,11 @@ function setSaveStatus(label, mode='saved') {
   if (status) status.textContent = label;
   const dot = document.querySelector('.save-dot');
   if (dot) dot.dataset.status = mode;
+  const indicator = document.querySelector('.save-indicator-floating');
+  if (indicator) {
+    indicator.classList.remove('status-local','status-syncing','status-error','status-saved');
+    indicator.classList.add(`status-${mode}`);
+  }
 }
 function saveState() {
   try {
@@ -466,9 +471,33 @@ function loadState() {
   } catch (err) { /* use fresh defaults below */ }
   return normalizeState(DEFAULT_STATE);
 }
+function closeMobileDrawer() {
+  const appRoot=document.getElementById('app-root');
+  const drawer=document.getElementById('mobile-drawer');
+  const toggle=document.querySelector('.mobile-menu-toggle');
+  if(appRoot) appRoot.classList.remove('mobile-drawer-open');
+  document.body.classList.remove('mobile-drawer-active');
+  if(drawer) drawer.setAttribute('aria-hidden','true');
+  if(toggle) toggle.setAttribute('aria-expanded','false');
+}
+function toggleMobileDrawer() {
+  const appRoot=document.getElementById('app-root');
+  const drawer=document.getElementById('mobile-drawer');
+  const toggle=document.querySelector('.mobile-menu-toggle');
+  if(!appRoot || !drawer) return;
+  const willOpen=!appRoot.classList.contains('mobile-drawer-open');
+  appRoot.classList.toggle('mobile-drawer-open',willOpen);
+  document.body.classList.toggle('mobile-drawer-active',willOpen);
+  drawer.setAttribute('aria-hidden',String(!willOpen));
+  if(toggle) toggle.setAttribute('aria-expanded',String(willOpen));
+}
 function setView(view) {
   currentView = view;
   document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active',button.dataset.view===view));
+  const titles={home:'Comece aqui',ingredients:'Insumos',doughs:'Massas',fillings:'Recheios e Finalizações',packaging:'Embalagens',cookies:'Custo por Cookie',prices:'Preço e Kits de Venda'};
+  const title=document.getElementById('current-view-title');
+  if(title) title.textContent=titles[view]||'Comece aqui';
+  closeMobileDrawer();
   render();
   window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -494,11 +523,22 @@ function select(entity,id,field,value,items,options={}) {
   const none = options.allowBlank ? `<option value="">${esc(placeholder)}</option>` : '';
   return `<select class="${options.className||'field field-sm field-select'}" data-entity="${esc(entity)}" data-id="${esc(id)}" data-field="${esc(field)}"${subid}>${none}${items.map(item=>`<option value="${esc(item.id)}" ${item.id===value?'selected':''}>${esc(item.name)}</option>`).join('')}</select>`;
 }
+function enhanceResponsiveTables(root) {
+  root.querySelectorAll('.table-wrap table').forEach(table=>{
+    const labels=Array.from(table.querySelectorAll('thead th')).map(th=>th.textContent.trim());
+    table.querySelectorAll('tbody tr').forEach(row=>{
+      Array.from(row.children).forEach((cell,index)=>{
+        if(cell.tagName==='TD' && !cell.hasAttribute('colspan')) cell.dataset.label=labels[index]||'Ações';
+      });
+    });
+  });
+}
 function render() {
   const main = document.getElementById('main-content');
   if (!main) return;
   const views = {home:renderHome,ingredients:renderIngredients,doughs:renderDoughs,fillings:renderFillings,packaging:renderPackaging,cookies:renderCookies,prices:renderPrices};
   main.innerHTML = (views[currentView] || renderHome)() + renderFloatingAdd();
+  enhanceResponsiveTables(main);
   if(pendingScrollTo) {
     const targetInfo=pendingScrollTo; pendingScrollTo=null;
     window.requestAnimationFrame(()=>{
@@ -518,11 +558,12 @@ function renderHome() {
   const computed = sortedRecords('cookies',state.cookies).map(cookie=>({cookie,stats:cookieStats(cookie)}));
   const missing = computed.filter(x=>x.stats.needsDough||x.stats.needsFilling||x.stats.needsFinishing||x.stats.needsPackaging).length;
   return `${pageHeading('PAINEL INICIAL','Sua ficha técnica, conectada.','Edite os cadastros uma vez e acompanhe automaticamente o custo e o preço de cada sabor.',`<button class="button button-primary" data-action="go" data-view="ingredients">Atualizar insumos</button>`)}
-    <div class="grid grid-4">
-      <div class="card kpi"><div class="kpi-label">Insumos cadastrados</div><div class="kpi-value">${c.ingredients}</div><div class="kpi-caption">Preços por ${'g, ml ou unidade'}</div></div>
-      <div class="card kpi"><div class="kpi-label">Receitas de massa</div><div class="kpi-value">${c.doughs}</div><div class="kpi-caption">Custo por receita e por cookie</div></div>
-      <div class="card kpi"><div class="kpi-label">Recheios cadastrados</div><div class="kpi-value">${c.fillings}</div><div class="kpi-caption">${c.finishings} finalizações · custo por cookie</div></div>
-      <div class="card kpi"><div class="kpi-label">Sabores precificados</div><div class="kpi-value">${c.cookies}</div><div class="kpi-caption">${c.kits} formatos de kit cadastrados</div></div>
+    <div class="grid grid-5">
+      <div class="card kpi"><div class="kpi-label">Insumos</div><div class="kpi-value">${c.ingredients}</div><div class="kpi-caption">Preços por g, ml ou unidade</div></div>
+      <div class="card kpi"><div class="kpi-label">Massas</div><div class="kpi-value">${c.doughs}</div><div class="kpi-caption">Receitas cadastradas</div></div>
+      <div class="card kpi"><div class="kpi-label">Recheios e finalizações</div><div class="kpi-value">${c.fillings+c.finishings}</div><div class="kpi-caption">Composições por cookie</div></div>
+      <div class="card kpi"><div class="kpi-label">Sabores</div><div class="kpi-value">${c.cookies}</div><div class="kpi-caption">Fichas de custo cadastradas</div></div>
+      <div class="card kpi"><div class="kpi-label">Kits de venda</div><div class="kpi-value">${c.kits}</div><div class="kpi-caption">Combos configurados</div></div>
     </div>
     <div class="callout" style="margin-top:16px"><div class="callout-icon">✓</div><div><strong>Como o cálculo funciona</strong><p>Insumos → massa, recheio e finalização → custo por cookie → preço sugerido, margem e preço para plataforma. Cadastros podem ser adicionados, duplicados ou excluídos sem depender da posição na tabela.</p></div></div>
     ${missing?`<div class="notice notice-danger" style="margin-top:13px">${missing} sabor(es) estão sem massa ou recheio associado. Revise a aba Custo por cookie para completar os vínculos.</div>`:''}
@@ -552,7 +593,7 @@ function renderIngredients() {
   </tr>`).join('');
   return `${pageHeading('BASE DE CUSTOS','Insumos','Informe quanto pagou e a quantidade comprada. Se comprar em kg, o preço é convertido automaticamente para R$/g; nas receitas, a quantidade continua sendo informada em g, ml ou unidade.')}
     ${sortToolbar('ingredients')}
-    <div class="card"><div class="card-header"><div><h2>Lista de insumos</h2><p>${state.ingredients.length} itens cadastrados · os valores alimentam as massas e os recheios.</p></div><span class="pill pill-green">Cálculo automático</span></div>
+    <div class="card"><div class="card-header"><div><h2>Lista de insumos</h2><p>${state.ingredients.length} itens cadastrados · os valores alimentam as massas e os recheios.</p></div><span class="pill pill-info">Cálculo automático</span></div>
       <div class="table-wrap"><table><thead><tr><th class="sort-column">Ordem</th><th>Insumo</th><th class="num">Preço pago (R$)</th><th class="num">Qtd. embalagem</th><th>Unidade</th><th class="num">Preço por unidade padronizada</th><th>Observação</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="8"><div class="empty-state">Nenhum insumo cadastrado.</div></td></tr>'}</tbody></table></div>
     </div>
     <p class="bottom-note">Exemplo: 1 kg por R$ 3,99 corresponde a R$ 0,003990 por grama. A unidade kg serve apenas para facilitar o cadastro da compra; receitas sempre usam g, ml ou un.</p>`;
@@ -682,7 +723,7 @@ function renderPackaging() {
   }).join('');
   return `${pageHeading('BASE DE CUSTOS','Embalagens','Cadastre cada embalagem comprada. Depois crie combinações e selecione o kit usado em cada sabor.')}
     ${sortToolbar('packagings')}
-    <div class="card"><div class="card-header"><div><h2>Embalagens compradas</h2><p>${state.packagings.length} itens · informe o preço pago e quantas unidades vieram na compra.</p></div><span class="pill pill-green">Custo unitário automático</span></div>
+    <div class="card"><div class="card-header"><div><h2>Embalagens compradas</h2><p>${state.packagings.length} itens · informe o preço pago e quantas unidades vieram na compra.</p></div><span class="pill pill-info">Custo unitário automático</span></div>
       <div class="table-wrap"><table><thead><tr><th class="sort-column">Ordem</th><th>Embalagem</th><th class="num">Preço pago (R$)</th><th class="num">Qtd. comprada (un)</th><th class="num">Preço por unidade</th><th>Observação</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="7"><div class="empty-state">Nenhuma embalagem cadastrada.</div></td></tr>'}</tbody></table></div>
       <div class="card-body"><div class="notice">O cadastro inicial “Embalagem por cookie” preserva o valor de referência de R$ 1,00 da planilha anterior. Atualize esse registro pelo preço real ou cadastre suas embalagens reais.</div></div>
     </div>
@@ -717,7 +758,7 @@ function renderCookies() {
   }).join('');
   return `${pageHeading('CUSTO DO PRODUTO','Custo por cookie','Combine massa, recheio e, quando houver, uma finalização cadastrada na aba Recheios. O kit de embalagem é configurado separadamente.')}
     ${sortToolbar('cookies')}
-    <div class="card"><div class="card-header"><div><h2>Ficha de custos dos sabores</h2><p>${state.cookies.length} sabores · massa, recheio e finalização alimentam o custo automaticamente.</p></div><span class="pill pill-green">Atualização automática</span></div>
+    <div class="card"><div class="card-header"><div><h2>Ficha de custos dos sabores</h2><p>${state.cookies.length} sabores · massa, recheio e finalização alimentam o custo automaticamente.</p></div><span class="pill pill-info">Atualização automática</span></div>
       <div class="table-wrap"><table><thead><tr><th class="sort-column">Ordem</th><th>Sabor</th><th>Massa usada</th><th class="num">Custo da massa</th><th>Recheio</th><th class="num">Custo do recheio</th><th>Finalização</th><th class="num">Custo da finalização</th><th class="num">Ingredientes</th><th>Kit de embalagem</th><th class="num">Fixos (R$)</th><th class="num">Mão de obra (R$)</th><th class="num">Custo total</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="14"><div class="empty-state">Nenhum sabor cadastrado.</div></td></tr>'}</tbody></table></div>
       <div class="card-body"><div class="notice">O custo do kit de embalagem vem da aba Embalagens. Fixos e mão de obra continuam sendo valores por cookie. A finalização é opcional e calculada separadamente do recheio.</div></div>
     </div>`;
@@ -1029,6 +1070,8 @@ function handleAction(button) {
   if(action==='go') setView(button.dataset.view);
   else if(action==='add') addRecord(type);
   else if(action==='toggle-add-menu') { floatingMenuOpen=!floatingMenuOpen; render(); }
+  else if(action==='toggle-mobile-drawer') toggleMobileDrawer();
+  else if(action==='close-mobile-drawer') closeMobileDrawer();
   else if(action==='toggle-card') { const cardId=id; if(expandedRecipeCards.has(cardId)) expandedRecipeCards.delete(cardId); else expandedRecipeCards.add(cardId); render(); }
   else if(action==='move-item') moveItem(button.dataset.listKey,id,button.dataset.direction);
   else if(action==='duplicate') duplicateRecord(type,id);
@@ -1052,14 +1095,10 @@ function hasGoogleIdentity(user) {
 }
 function updateGoogleIdentityControl(user) {
   const linked = hasGoogleIdentity(user);
-  const button = document.getElementById('link-google-button');
-  const status = document.getElementById('google-linked-status');
-  if (button) {
-    button.hidden = linked;
-    button.disabled = false;
-    button.textContent = 'Vincular Google';
-  }
-  if (status) status.hidden = !linked;
+  const buttons = [document.getElementById('link-google-button'),document.getElementById('mobile-link-google-button')].filter(Boolean);
+  const statuses = [document.getElementById('google-linked-status'),document.getElementById('mobile-google-linked-status')].filter(Boolean);
+  buttons.forEach(button=>{button.hidden=linked;button.disabled=false;button.textContent='Vincular Google';});
+  statuses.forEach(status=>status.hidden=!linked);
 }
 async function handleGoogleIdentityLink() {
   if (!supabaseClient) {
@@ -1081,8 +1120,8 @@ async function handleGoogleIdentityLink() {
     showToast('Sua conta Google já está vinculada.');
     return;
   }
-  const button = document.getElementById('link-google-button');
-  if (button) { button.disabled = true; button.textContent = 'Abrindo Google…'; }
+  const buttons = [document.getElementById('link-google-button'),document.getElementById('mobile-link-google-button')].filter(Boolean);
+  buttons.forEach(button=>{button.disabled=true;button.textContent='Abrindo Google…';});
   try {
     sessionStorage.setItem(GOOGLE_LINK_PENDING_KEY, '1');
     const { error } = await supabaseClient.auth.linkIdentity({
@@ -1094,12 +1133,12 @@ async function handleGoogleIdentityLink() {
     });
     if (error) {
       sessionStorage.removeItem(GOOGLE_LINK_PENDING_KEY);
-      if (button) { button.disabled = false; button.textContent = 'Vincular Google'; }
+      buttons.forEach(button=>{button.disabled=false;button.textContent='Vincular Google';});
       showToast(authErrorMessage(error));
     }
   } catch (error) {
     sessionStorage.removeItem(GOOGLE_LINK_PENDING_KEY);
-    if (button) { button.disabled = false; button.textContent = 'Vincular Google'; }
+    buttons.forEach(button=>{button.disabled=false;button.textContent='Vincular Google';});
     showToast(authErrorMessage(error));
   }
 }
@@ -1109,7 +1148,9 @@ function setAppVisible(user) {
   if (authRoot) authRoot.hidden = true;
   if (appRoot) appRoot.hidden = false;
   const account = document.getElementById('account-email');
+  const mobileAccount = document.getElementById('mobile-account-email');
   if (account) account.textContent = user?.email || '';
+  if (mobileAccount) mobileAccount.textContent = user?.email || '';
   updateGoogleIdentityControl(user);
   render();
   if (hasGoogleIdentity(user)) {
@@ -1490,6 +1531,7 @@ async function handleAuthAction(action) {
   }
 }
 function handleAuthSignedOut() {
+  closeMobileDrawer();
   authUser = null; currentAuthUser = null; cloudSyncReady = false; state = null;
   if (cloudSaveTimer) { clearTimeout(cloudSaveTimer); cloudSaveTimer = null; }
   if (cloudPollTimer) { clearInterval(cloudPollTimer); cloudPollTimer = null; }
@@ -1527,6 +1569,7 @@ async function initializeSupabaseAuth() {
 }
 function initAppUI() {
   document.querySelectorAll('.nav-item').forEach(button=>button.addEventListener('click',()=>setView(button.dataset.view)));
+  document.addEventListener('keydown',event=>{if(event.key==='Escape') closeMobileDrawer();});
   document.body.addEventListener('click',event=>{
     const authButton = event.target.closest('[data-auth-action]');
     if (authButton) { handleAuthAction(authButton.dataset.authAction); return; }
