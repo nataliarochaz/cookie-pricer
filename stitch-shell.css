@@ -1,0 +1,51 @@
+/* Ajustes de integração do shell para preservar a composição exata do Stitch. */
+[hidden] { display: none !important; }
+.stitch-desktop-app { display: flex; min-height: 100vh; width: 100%; }
+.stitch-mobile-app { display: none; min-height: 100vh; width: 100%; position: relative; }
+.stitch-desktop-sidebar { height: 100vh; min-height: 100vh; }
+.stitch-desktop-nav .stitch-nav-item { width: 100%; text-align: left; border: 0; background: transparent; cursor: pointer; text-decoration: none; }
+.stitch-nav-item.active { background: #F7E9EE !important; color: #502032 !important; font-weight: 600; }
+.stitch-nav-item.active .material-symbols-outlined { color: #502032 !important; font-variation-settings: 'FILL' 1; }
+.stitch-mobile-bottom-nav .stitch-nav-item { text-decoration: none; border: 0; background: transparent; cursor: pointer; }
+.stitch-drawer-nav .stitch-nav-item { text-decoration: none; border: 0; background: transparent; cursor: pointer; width: 100%; }
+.stitch-header-actions { min-width: 0; }
+.stitch-account-pill { max-width: 365px; }
+.stitch-account-pill #account-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.stitch-link-google, .stitch-mobile-google { border: 0; background: #F7E9EE; color: #502032; border-radius: 999px; padding: 5px 9px; white-space: nowrap; }
+.stitch-main { min-width: 0; }
+.stitch-mobile-main { min-width: 0; }
+.stitch-save-indicator.save-indicator-floating { position: fixed; left: 16px; bottom: 16px; z-index: 30; display: inline-flex; align-items: center; gap: 8px; width: max-content; max-width: min(330px, calc(100vw - 32px)); min-height: 32px; padding: 6px 11px; border-radius: 999px; background: #FFFDFB; border: 1px solid #E4D7CD; box-shadow: 0 3px 10px rgba(81,70,74,.10); pointer-events: none; font-size: 12px; line-height: 16px; }
+.stitch-save-indicator .save-dot { width: 8px; height: 8px; flex: 0 0 8px; background: #2F7D57; }
+.stitch-save-indicator.status-local .save-dot { background: #B4690E; }
+.stitch-save-indicator.status-syncing .save-dot { background: #B4690E; }
+.stitch-save-indicator.status-error .save-dot { background: #C2414B; }
+.stitch-save-mobile { display: none !important; }
+.stitch-desktop-app .save-indicator-floating { display: inline-flex !important; }
+.stitch-mobile-app .save-indicator-floating { display: none !important; }
+.stitch-mobile-app .stitch-save-mobile { display: inline-flex !important; left: 16px; bottom: 76px; max-width: calc(100vw - 32px); }
+.stitch-mobile-app .save-indicator-floating { display: inline-flex !important; }
+.stitch-desktop-app #main-content { width: 100%; margin-left: auto; margin-right: auto; }
+.stitch-mobile-app #mobile-main-content { width: 100%; }
+.stitch-mobile-topbar { flex: 0 0 56px; }
+.stitch-mobile-bottom-nav { height: 64px; }
+#mobile-drawer { transition: transform .18s ease; }
+#mobile-drawer:not(.hidden) { display: flex; }
+#mobile-drawer-backdrop:not(.hidden) { display: block; }
+.stitch-desktop-app .save-indicator-floating { display: inline-flex !important; }
+@media (max-width: 767px) {
+  .stitch-desktop-app { display: none !important; }
+  .stitch-mobile-app { display: flex !important; }
+  .stitch-mobile-app #mobile-main-content { padding-bottom: 120px; }
+  .stitch-mobile-app .save-indicator-floating { bottom: 76px; }
+}
+@media (min-width: 768px) {
+  .stitch-desktop-app { display: flex !important; }
+  .stitch-mobile-app { display: none !important; }
+}
+@media (max-width: 560px) {
+  .stitch-mobile-main { padding-left: 16px; padding-right: 16px; }
+  .stitch-save-indicator.save-indicator-floating { font-size: 11px; }
+}
+/* Os módulos que ainda serão migrados usam os componentes funcionais originais dentro do mesmo shell. */
+.stitch-main .page-heading, .stitch-mobile-main .page-heading { margin-bottom: 24px; }
+.stitch-main .main-content, .stitch-mobile-main .main-content { padding: 0; }

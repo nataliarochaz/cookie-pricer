@@ -441,15 +441,12 @@ function writeSyncMeta(meta) {
   catch (_) { /* metadados de sincronização não devem bloquear o salvamento local */ }
 }
 function setSaveStatus(label, mode='saved') {
-  const status = document.getElementById('save-status');
-  if (status) status.textContent = label;
-  const dot = document.querySelector('.save-dot');
-  if (dot) dot.dataset.status = mode;
-  const indicator = document.querySelector('.save-indicator-floating');
-  if (indicator) {
+  ['save-status','save-status-mobile'].forEach(id => { const status = document.getElementById(id); if (status) status.textContent = label; });
+  document.querySelectorAll('.save-dot').forEach(dot => { dot.dataset.status = mode; });
+  document.querySelectorAll('.save-indicator-floating').forEach(indicator => {
     indicator.classList.remove('status-local','status-syncing','status-error','status-saved');
     indicator.classList.add(`status-${mode}`);
-  }
+  });
 }
 function saveState() {
   try {
@@ -484,28 +481,29 @@ function loadState() {
   return normalizeState(DEFAULT_STATE);
 }
 function closeMobileDrawer() {
-  const appRoot=document.getElementById('app-root');
-  const drawer=document.getElementById('mobile-drawer');
-  const toggle=document.querySelector('.mobile-menu-toggle');
-  if(appRoot) appRoot.classList.remove('mobile-drawer-open');
-  document.body.classList.remove('mobile-drawer-active');
-  if(drawer) drawer.setAttribute('aria-hidden','true');
-  if(toggle) toggle.setAttribute('aria-expanded','false');
+  const drawer = document.getElementById('mobile-drawer');
+  const backdrop = document.getElementById('mobile-drawer-backdrop');
+  const openButtons = [document.getElementById('btn-open-drawer'), document.getElementById('btn-bottom-menu')].filter(Boolean);
+  if (drawer) { drawer.classList.add('hidden'); drawer.classList.remove('flex'); drawer.setAttribute('aria-hidden', 'true'); }
+  if (backdrop) { backdrop.classList.add('hidden'); backdrop.setAttribute('aria-hidden', 'true'); }
+  openButtons.forEach(button => button.setAttribute('aria-expanded', 'false'));
 }
 function toggleMobileDrawer() {
-  const appRoot=document.getElementById('app-root');
-  const drawer=document.getElementById('mobile-drawer');
-  const toggle=document.querySelector('.mobile-menu-toggle');
-  if(!appRoot || !drawer) return;
-  const willOpen=!appRoot.classList.contains('mobile-drawer-open');
-  appRoot.classList.toggle('mobile-drawer-open',willOpen);
-  document.body.classList.toggle('mobile-drawer-active',willOpen);
-  drawer.setAttribute('aria-hidden',String(!willOpen));
-  if(toggle) toggle.setAttribute('aria-expanded',String(willOpen));
+  const drawer = document.getElementById('mobile-drawer');
+  const backdrop = document.getElementById('mobile-drawer-backdrop');
+  const openButton = document.getElementById('btn-open-drawer');
+  if (!drawer || !backdrop) return;
+  const willOpen = drawer.classList.contains('hidden');
+  drawer.classList.toggle('hidden', !willOpen);
+  drawer.classList.toggle('flex', willOpen);
+  backdrop.classList.toggle('hidden', !willOpen);
+  drawer.setAttribute('aria-hidden', String(!willOpen));
+  backdrop.setAttribute('aria-hidden', String(!willOpen));
+  if (openButton) openButton.setAttribute('aria-expanded', String(willOpen));
 }
 function setView(view) {
   currentView = view;
-  document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active',button.dataset.view===view));
+  document.querySelectorAll('.stitch-nav-item[data-view]').forEach(item => { const active = item.dataset.view === view; item.classList.toggle('active', active); if (active) item.setAttribute('aria-current','page'); else item.removeAttribute('aria-current'); });
   const titles={home:'Comece aqui',ingredients:'Insumos',doughs:'Massas',fillings:'Recheios e Finalizações',packaging:'Embalagens',cookies:'Custo por Cookie',prices:'Preço e Kits de Venda'};
   const title=document.getElementById('current-view-title');
   if(title) title.textContent=titles[view]||'Comece aqui';
@@ -545,25 +543,197 @@ function enhanceResponsiveTables(root) {
     });
   });
 }
+
+function stitchDashboardData() {
+  const c = counts();
+  const compositions = Array.isArray(state.fillings) ? state.fillings.length : 0;
+  const computed = sortedRecords('cookies', state.cookies).map(cookie => ({ cookie, stats: cookieStats(cookie) }));
+  const pending = computed.filter(({ stats }) => stats.needsDough || stats.needsFilling || stats.needsFinishing || stats.needsPackaging);
+  return { c, compositions, computed, pending };
+}
+function stitchPendingDetails(cookie, stats) {
+  const missing = [];
+  if (stats.needsDough) missing.push('sem massa');
+  if (stats.needsFilling) missing.push('sem recheio');
+  if (stats.needsFinishing) missing.push('sem finalização');
+  if (stats.needsPackaging) missing.push('sem embalagem');
+  return `${cookie.name}: ${missing.join(', ')}`;
+}
+function stitchDesktopAlert(pending) {
+  if (!pending.length) return '';
+  const detail = pending.slice(0, 3).map(x => stitchPendingDetails(x.cookie, x.stats)).join('. ');
+  const remainder = pending.length > 3 ? ` E mais ${pending.length - 3} sabor(es).` : '';
+  return `<section aria-label="Alertas de vínculos pendentes">
+    <div role="alert" data-component-id="alert-warning" data-component-type="alert" data-component-variant="warning" class="flex items-center justify-between gap-gutter-md p-gutter-lg rounded-md bg-warning-container text-on-warning-container border border-warning/30">
+      <div class="flex items-start gap-gutter-md min-w-0">
+        <span class="material-symbols-outlined text-[20px] shrink-0 mt-0.5" aria-hidden="true">warning</span>
+        <div class="flex flex-col gap-gutter-xs min-w-0">
+          <span data-design-text-token="title-md" class="font-title text-title-md">${pending.length} sabor(es) com vínculos pendentes</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm">${esc(detail + remainder)}</span>
+        </div>
+      </div>
+      <button type="button" data-action="go" data-view="cookies" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-surface-card text-on-surface border border-outline-strong font-label hover:bg-surface-secondary shrink-0 transition-colors duration-state-change">
+        <span data-design-text-token="label-md" class="text-label-md">Revisar vínculos</span><span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+      </button>
+    </div>
+  </section>`;
+}
+function stitchMobileAlert(pending) {
+  if (!pending.length) return '';
+  const detail = pending.slice(0, 3).map(x => stitchPendingDetails(x.cookie, x.stats)).join('. ');
+  const remainder = pending.length > 3 ? ` E mais ${pending.length - 3} sabor(es).` : '';
+  return `<section aria-label="Alerta de pendências">
+    <div role="alert" data-component-id="alert-warning" data-component-type="alert" data-component-variant="warning" class="flex flex-col gap-gutter-md p-gutter-lg rounded-md bg-warning-container text-on-warning-container border border-warning/30">
+      <div class="flex items-start gap-gutter-sm"><span class="material-symbols-outlined text-[20px] shrink-0 mt-0.5" aria-hidden="true">warning</span><div class="flex flex-col gap-gutter-xs"><span data-design-text-token="label-lg" class="font-label text-label-lg font-semibold">${pending.length} sabor(es) com vínculos pendentes</span><span data-design-text-token="body-sm" class="font-body text-body-sm">${esc(detail + remainder)}</span></div></div>
+      <button type="button" data-action="go" data-view="cookies" class="inline-flex items-center justify-center gap-gutter-xs w-full min-h-[40px] rounded bg-surface-card text-on-surface border border-outline-strong font-label"><span data-design-text-token="label-md" class="text-label-md font-semibold">Revisar em Custo por Cookie</span><span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span></button>
+    </div>
+  </section>`;
+}
+function stitchKpiCard(label, value, suffix, icon) {
+  return `<article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-card text-on-surface-card border border-outline rounded-lg p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-sm">
+    <header class="flex items-center justify-between gap-gutter-sm"><h3 data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">${label}</h3><span class="w-8 h-8 rounded-md bg-surface-tint text-on-surface-tint inline-flex items-center justify-center shrink-0" aria-hidden="true"><span class="material-symbols-outlined text-[18px]">${icon}</span></span></header>
+    <div class="flex items-center gap-gutter-xs"><p data-design-text-token="display-md" class="font-display text-display-md text-on-surface tabular-nums">${value}</p><span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">${suffix}</span></div>
+  </article>`;
+}
+function stitchDesktopPriceRows(computed) {
+  if (!computed.length) return `<tr><td colspan="4" class="px-gutter-lg py-gutter-xl text-center text-text-secondary">Nenhum sabor cadastrado. Cadastre seu primeiro sabor em Custo por Cookie.</td></tr>`;
+  return computed.map(({ cookie, stats }) => {
+    const pending = [];
+    if (stats.needsDough) pending.push('Sem massa');
+    if (stats.needsFilling) pending.push('Sem recheio');
+    if (stats.needsFinishing) pending.push('Sem finalização');
+    if (stats.needsPackaging) pending.push('Sem embalagem');
+    const marginBadge = !pending.length && stats.marginToday < 0.35
+      ? `<span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container"><span data-design-text-token="label-md" class="font-label text-label-md">Margem &lt; 35%</span></span>` : '';
+    const pendingBadges = pending.map(label => `<span role="status" class="inline-flex items-center px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container"><span data-design-text-token="label-md" class="font-label text-label-md">${label}</span></span>`).join('');
+    return `<tr class="hover:bg-surface-tint/30 transition-colors duration-state-change">
+      <td class="px-gutter-lg py-gutter-md"><div class="flex items-center gap-gutter-sm flex-wrap"><span data-design-text-token="body-md" class="font-body text-body-md font-medium text-on-surface">${esc(cookie.name)}</span>${pendingBadges}${marginBadge}</div></td>
+      <td class="px-gutter-lg py-gutter-md text-right"><span data-design-text-token="body-md" class="font-body text-body-md text-on-surface tabular-nums">${money(stats.total)}</span></td>
+      <td class="px-gutter-lg py-gutter-md text-right"><span data-design-text-token="body-md" class="font-body text-body-md text-text-secondary tabular-nums">${money(stats.suggestedPrice)}</span></td>
+      <td class="px-gutter-lg py-gutter-md text-right"><span data-design-text-token="body-md" class="font-body text-body-md font-semibold text-on-surface tabular-nums">${money(stats.currentPrice)}</span></td>
+    </tr>`;
+  }).join('');
+}
+function stitchMobilePriceCards(computed) {
+  if (!computed.length) return `<div class="bg-surface-card border border-outline rounded-lg p-gutter-lg text-center text-text-secondary">Nenhum sabor cadastrado. Cadastre seu primeiro sabor em Custo por Cookie.</div>`;
+  return computed.map(({ cookie, stats }) => {
+    const missing = stats.needsDough || stats.needsFilling || stats.needsFinishing || stats.needsPackaging;
+    const statusText = missing ? 'Vínculo pendente' : (stats.marginToday < 0.35 ? 'Margem < 35%' : 'Ativo');
+    const statusClass = missing || stats.marginToday < 0.35 ? 'bg-warning-container text-on-warning-container' : 'bg-surface-tint text-on-surface-tint';
+    return `<article class="bg-surface-card border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between gap-gutter-sm"><h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">${esc(cookie.name)}</h3><span data-design-text-token="label-md" class="font-label text-label-md ${statusClass} px-2.5 py-0.5 rounded-full whitespace-nowrap">${statusText}</span></div>
+      <div class="grid grid-cols-3 gap-gutter-sm pt-gutter-sm border-t border-outline">
+        <div class="flex flex-col gap-0.5"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Custo</span><span data-design-text-token="body-md" class="font-body text-body-md text-on-surface tabular-nums">${money(stats.total)}</span></div>
+        <div class="flex flex-col gap-0.5"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Sugerido</span><span data-design-text-token="body-md" class="font-body text-body-md text-text-secondary tabular-nums">${money(stats.suggestedPrice)}</span></div>
+        <div class="flex flex-col gap-0.5 text-right"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Atual</span><span data-design-text-token="body-md" class="font-body text-body-md font-semibold text-on-surface tabular-nums">${money(stats.currentPrice)}</span></div>
+      </div>
+    </article>`;
+  }).join('');
+}
+function stitchQuickLink(view, href, icon, title, description) {
+  return `<a href="${href}" data-action="go" data-view="${view}" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="h-full bg-surface-card text-on-surface-card border border-outline rounded-lg p-gutter-lg hover:border-primary-deep hover:bg-surface-tint/40 transition-colors duration-state-change flex items-center justify-between gap-gutter-md">
+    <div class="flex items-center gap-gutter-md"><span class="w-10 h-10 rounded-md bg-surface-tint text-on-surface-tint inline-flex items-center justify-center shrink-0" aria-hidden="true"><span class="material-symbols-outlined text-[20px]">${icon}</span></span><div class="flex flex-col"><span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">${title}</span><span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">${description}</span></div></div>
+    <span class="material-symbols-outlined text-[20px] text-text-secondary" aria-hidden="true">arrow_forward</span>
+  </a>`;
+}
+function renderStitchHomeDesktop() {
+  const { c, compositions, computed, pending } = stitchDashboardData();
+  return `${stitchDesktopAlert(pending)}
+    <section aria-labelledby="sec-indicadores" class="flex flex-col gap-gutter-md">
+      <h2 id="sec-indicadores" data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Resumo dos cadastros</h2>
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-gutter-lg items-stretch">
+        ${stitchKpiCard('Insumos', c.ingredients, 'itens', 'inventory_2')}
+        ${stitchKpiCard('Massas', c.doughs, 'receitas', 'bakery_dining')}
+        ${stitchKpiCard('Recheios', compositions, 'composições', 'layers')}
+        ${stitchKpiCard('Sabores', c.cookies, 'sabores', 'cookie')}
+        ${stitchKpiCard('Kits de venda', c.kits, 'combos', 'redeem')}
+      </div>
+    </section>
+    <section aria-labelledby="sec-precificacao" class="flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between gap-gutter-md"><div><h2 id="sec-precificacao" data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Resumo de precificação por sabor</h2><p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Comparativo direto entre custo real, preço sugerido pelo markup alvo e preço praticado.</p></div>
+        <button type="button" data-action="go" data-view="prices" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-primary text-on-primary font-label hover:bg-primary-deep hover:text-on-primary-deep transition-colors duration-state-change shrink-0"><span data-design-text-token="label-md" class="text-label-md">Abrir Precificação</span><span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span></button>
+      </div>
+      <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="bg-surface-card border border-outline rounded-lg overflow-hidden shadow-sm">
+        <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
+          <thead class="bg-surface-secondary/60 border-b border-outline"><tr>
+            <th scope="col" class="px-gutter-lg py-gutter-md"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-secondary">Sabor</span></th>
+            <th scope="col" class="px-gutter-lg py-gutter-md text-right"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-secondary">Custo total por cookie</span></th>
+            <th scope="col" class="px-gutter-lg py-gutter-md text-right"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-secondary">Preço sugerido</span></th>
+            <th scope="col" class="px-gutter-lg py-gutter-md text-right"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-secondary">Preço atual de venda</span></th>
+          </tr></thead><tbody class="divide-y divide-outline">${stitchDesktopPriceRows(computed)}</tbody>
+        </table></div>
+      </div>
+    </section>
+    <section aria-labelledby="sec-acesso-rapido" class="flex flex-col gap-gutter-md">
+      <h2 id="sec-acesso-rapido" data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Acesso rápido aos módulos</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-lg items-stretch">
+        ${stitchQuickLink('ingredients','#insumos','inventory_2','Insumos','Custos por g, ml e unidade')}
+        ${stitchQuickLink('doughs','#massas','bakery_dining','Massas','Fichas técnicas e rendimento')}
+        ${stitchQuickLink('fillings','#recheios','layers','Recheios e Finalizações','Composições por cookie')}
+        ${stitchQuickLink('packaging','#embalagens','package_2','Embalagens','Itens, kits e frete opcional')}
+        ${stitchQuickLink('cookies','#custo-por-cookie','calculate','Custo por Cookie','Vínculos, fixos e mão de obra')}
+        ${stitchQuickLink('prices','#preco','sell','Preço e Kits de Venda','Markup, margem e combos')}
+      </div>
+    </section>`;
+}
+function renderStitchHomeMobile() {
+  const { c, compositions, computed, pending } = stitchDashboardData();
+  return `<div class="flex flex-col gap-gutter-xs"><h1 data-design-text-token="display-md-mobile" class="font-display text-display-md-mobile text-on-surface">Comece Aqui</h1><p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Resumo dos seus cadastros e precificação atual.</p></div>
+    ${stitchMobileAlert(pending)}
+    <section aria-labelledby="sec-mobile-indicadores" class="flex flex-col gap-gutter-md"><h2 id="sec-mobile-indicadores" data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Cadastros ativos</h2>
+      <div class="grid grid-cols-2 gap-gutter-md">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface-card border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-xs"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Insumos</span><p data-design-text-token="display-md-mobile" class="font-display text-display-md-mobile text-on-surface tabular-nums">${c.ingredients}</p></article>
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface-card border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-xs"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Massas</span><p data-design-text-token="display-md-mobile" class="font-display text-display-md-mobile text-on-surface tabular-nums">${c.doughs}</p></article>
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface-card border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-xs"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Recheios e finaliz.</span><p data-design-text-token="display-md-mobile" class="font-display text-display-md-mobile text-on-surface tabular-nums">${compositions}</p></article>
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface-card border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-xs"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Sabores</span><p data-design-text-token="display-md-mobile" class="font-display text-display-md-mobile text-on-surface tabular-nums">${c.cookies}</p></article>
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="col-span-2 bg-surface-card border border-outline rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md"><div class="flex flex-col gap-gutter-xs"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Kits de venda</span><p data-design-text-token="display-md-mobile" class="font-display text-display-md-mobile text-on-surface tabular-nums">${c.kits} combos</p></div><button type="button" data-action="go" data-view="prices" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-surface-tint text-on-surface-tint font-label"><span data-design-text-token="label-md" class="text-label-md">Ver combos</span></button></article>
+      </div>
+    </section>
+    <section aria-labelledby="sec-mobile-precos" class="flex flex-col gap-gutter-md"><div class="flex items-center justify-between gap-gutter-sm"><h2 id="sec-mobile-precos" data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Precificação por sabor</h2><button type="button" data-action="go" data-view="prices" class="font-label text-label-md text-primary-contrast underline">Ver tudo</button></div><div class="flex flex-col gap-gutter-md">${stitchMobilePriceCards(computed)}</div></section>
+    <section aria-labelledby="sec-mobile-acesso-rapido" class="flex flex-col gap-gutter-md"><h2 id="sec-mobile-acesso-rapido" data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Acesso rápido</h2>
+      <div class="grid grid-cols-2 gap-gutter-md">
+        <a href="#insumos" data-action="go" data-view="ingredients" class="bg-surface-card border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm hover:border-primary-deep"><span class="w-9 h-9 rounded-md bg-surface-tint text-on-surface-tint inline-flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">inventory_2</span></span><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Insumos</span></a>
+        <a href="#massas" data-action="go" data-view="doughs" class="bg-surface-card border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm hover:border-primary-deep"><span class="w-9 h-9 rounded-md bg-surface-tint text-on-surface-tint inline-flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">bakery_dining</span></span><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Massas</span></a>
+        <a href="#recheios" data-action="go" data-view="fillings" class="bg-surface-card border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm hover:border-primary-deep"><span class="w-9 h-9 rounded-md bg-surface-tint text-on-surface-tint inline-flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">layers</span></span><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Recheios</span></a>
+        <a href="#embalagens" data-action="go" data-view="packaging" class="bg-surface-card border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm hover:border-primary-deep"><span class="w-9 h-9 rounded-md bg-surface-tint text-on-surface-tint inline-flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">package_2</span></span><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Embalagens</span></a>
+      </div>
+    </section>`;
+}
+
 function render() {
-  const main = document.getElementById('main-content');
-  if (!main) return;
+  const mainDesktop = document.getElementById('main-content');
+  const mainMobile = document.getElementById('mobile-main-content');
+  if (!mainDesktop) return;
   const views = {home:renderHome,ingredients:renderIngredients,doughs:renderDoughs,fillings:renderFillings,packaging:renderPackaging,cookies:renderCookies,prices:renderPrices};
-  main.innerHTML = (views[currentView] || renderHome)() + renderFloatingAdd();
-  enhanceResponsiveTables(main);
-  if(pendingScrollTo) {
-    const targetInfo=pendingScrollTo; pendingScrollTo=null;
-    window.requestAnimationFrame(()=>{
-      const selector=`[data-sort-list="${targetInfo.collection}"][data-sort-item="${CSS.escape(targetInfo.id)}"]`;
-      const target=main.querySelector(selector);
-      if(!target) return;
-      const editorPanel=main.querySelector('.recipe-expanded-panel');
-      const scrollTarget=editorPanel || target;
-      scrollTarget.scrollIntoView({behavior:'smooth',block:'center'});
+  if (currentView === 'home' && mainMobile) {
+    mainDesktop.innerHTML = renderStitchHomeDesktop();
+    mainMobile.innerHTML = renderStitchHomeMobile();
+  } else {
+    const content = (views[currentView] || renderHome)() + renderFloatingAdd();
+    mainDesktop.innerHTML = content;
+    if (mainMobile) mainMobile.innerHTML = content;
+  }
+  enhanceResponsiveTables(mainDesktop);
+  if (mainMobile) enhanceResponsiveTables(mainMobile);
+  if (pendingScrollTo) {
+    const targetInfo = pendingScrollTo; pendingScrollTo = null;
+    window.requestAnimationFrame(() => {
+      const selector = `[data-sort-list="${targetInfo.collection}"][data-sort-item="${CSS.escape(targetInfo.id)}"]`;
+      const roots = [mainDesktop, mainMobile].filter(Boolean);
+      let target = null;
+      for (const root of roots) {
+        const candidate = root.querySelector(selector);
+        if (candidate && candidate.getClientRects().length) { target = candidate; break; }
+      }
+      if (!target) return;
+      const root = target.closest('#main-content, #mobile-main-content') || mainDesktop;
+      const editorPanel = root.querySelector('.recipe-expanded-panel');
+      const scrollTarget = editorPanel || target;
+      scrollTarget.scrollIntoView({behavior:'smooth', block:'center'});
       scrollTarget.classList.add('new-item-highlight');
-      window.setTimeout(()=>scrollTarget.classList.remove('new-item-highlight'),2200);
-      const field=editorPanel?.querySelector('.field') || target.querySelector('.recipe-card-details:not([hidden]) .field, .field');
-      if(field) window.setTimeout(()=>field.focus({preventScroll:true}),280);
+      window.setTimeout(() => scrollTarget.classList.remove('new-item-highlight'), 2200);
+      const field = editorPanel?.querySelector('.field') || target.querySelector('.recipe-card-details:not([hidden]) .field, .field');
+      if (field) window.setTimeout(() => field.focus({preventScroll:true}), 280);
     });
   }
 }
@@ -1175,8 +1345,8 @@ function hasGoogleIdentity(user) {
 }
 function updateGoogleIdentityControl(user) {
   const linked = hasGoogleIdentity(user);
-  const buttons = [document.getElementById('link-google-button'),document.getElementById('mobile-link-google-button')].filter(Boolean);
-  const statuses = [document.getElementById('google-linked-status'),document.getElementById('mobile-google-linked-status')].filter(Boolean);
+  const buttons = [document.getElementById('link-google-button'),document.getElementById('mobile-link-google-button'),document.getElementById('mobile-header-link-google-button')].filter(Boolean);
+  const statuses = [document.getElementById('google-linked-status'),document.getElementById('mobile-google-linked-status'),document.getElementById('mobile-header-google-status')].filter(Boolean);
   buttons.forEach(button=>{button.hidden=linked;button.disabled=false;button.textContent='Vincular Google';});
   statuses.forEach(status=>status.hidden=!linked);
 }
@@ -1200,7 +1370,7 @@ async function handleGoogleIdentityLink() {
     showToast('Sua conta Google já está vinculada.');
     return;
   }
-  const buttons = [document.getElementById('link-google-button'),document.getElementById('mobile-link-google-button')].filter(Boolean);
+  const buttons = [document.getElementById('link-google-button'),document.getElementById('mobile-link-google-button'),document.getElementById('mobile-header-link-google-button')].filter(Boolean);
   buttons.forEach(button=>{button.disabled=true;button.textContent='Abrindo Google…';});
   try {
     sessionStorage.setItem(GOOGLE_LINK_PENDING_KEY, '1');
@@ -1648,12 +1818,12 @@ async function initializeSupabaseAuth() {
   }
 }
 function initAppUI() {
-  document.querySelectorAll('.nav-item').forEach(button=>button.addEventListener('click',()=>setView(button.dataset.view)));
+  document.querySelectorAll('.stitch-nav-item[data-view]').forEach(item=>item.addEventListener('click',event=>{event.preventDefault();setView(item.dataset.view);}));
   document.addEventListener('keydown',event=>{if(event.key==='Escape') closeMobileDrawer();});
   document.body.addEventListener('click',event=>{
     const authButton = event.target.closest('[data-auth-action]');
     if (authButton) { handleAuthAction(authButton.dataset.authAction); return; }
-    const button=event.target.closest('[data-action]'); if(button) handleAction(button);
+    const button=event.target.closest('[data-action]'); if(button) { if (button.tagName === 'A') event.preventDefault(); handleAction(button); }
   });
   document.body.addEventListener('submit',event=>{
     const form=event.target;
