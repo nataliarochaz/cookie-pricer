@@ -26,13 +26,16 @@
       </div>
       <div class="topbar-page-title" id="current-view-title">Comece aqui</div>
       <div class="header-actions">
-        <button class="button button-quiet" data-action="export">Exportar backup</button>
-        <button class="button button-primary" data-action="import-trigger">Importar backup</button>
+        <div class="header-account-pill">
+          <span class="material-symbols-outlined header-account-icon" aria-hidden="true">account_circle</span>
+          <span id="account-email" class="account-email"></span>
+          <button id="link-google-button" class="button button-quiet header-link-google" data-action="link-google" hidden>Vincular Google</button>
+          <span id="google-linked-status" class="google-linked-status" hidden><span class="material-symbols-outlined" aria-hidden="true">check_circle</span> Google vinculado</span>
+        </div>
+        <button class="button button-quiet header-action-button" data-action="export"><span class="material-symbols-outlined" aria-hidden="true">download</span>Exportar backup</button>
+        <button class="button button-quiet header-action-button" data-action="import-trigger"><span class="material-symbols-outlined" aria-hidden="true">upload</span>Importar backup</button>
         <input id="import-file" type="file" accept="application/json,.json" hidden>
-        <span id="account-email" class="account-email"></span>
-        <button id="link-google-button" class="button button-quiet" data-action="link-google" hidden>Vincular Google</button>
-        <span id="google-linked-status" class="google-linked-status" hidden><span class="material-symbols-outlined" aria-hidden="true">check_circle</span> Google vinculado</span>
-        <button class="button button-quiet" data-action="signout">Sair</button>
+        <button class="button button-quiet header-action-button" data-action="signout"><span class="material-symbols-outlined" aria-hidden="true">logout</span>Sair</button>
       </div>
     </header>
 

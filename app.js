@@ -90,6 +90,7 @@ let pendingConfirm = null;
 let pendingScrollTo = null;
 let floatingMenuOpen = false;
 const expandedRecipeCards = new Set();
+const expandedPackagingKitCards = new Set();
 
 // Estado de autenticação e sincronização em nuvem.
 let supabaseClient = null;
@@ -728,6 +729,36 @@ function packagingComponentRows(kit) {
   }).join('');
   return `<div class="recipe-line-head packaging-line-head"><span>Item de embalagem</span><span>Quantidade por cookie</span><span>Custo unitário</span><span></span></div>${rows||'<p class="muted small">Nenhuma embalagem nesta combinação.</p>'}`;
 }
+function renderPackagingKitEditor(kit) {
+  const stats=packagingKitStats(kit);
+  return `<section class="card recipe-card recipe-expanded-panel packaging-kit-expanded-panel" aria-label="Ficha expandida do kit ${esc(kit.name||'')}">
+    <div class="recipe-expanded-heading">
+      <div class="recipe-expanded-title-group"><span class="composition-tag recipe-kind-dough">Ficha expandida · Kit de embalagem</span><span class="muted small">Edite a combinação selecionada.</span></div>
+      <div class="recipe-expanded-actions"><button class="button button-quiet button-small" type="button" data-action="toggle-packaging-kit" data-id="${esc(kit.id)}">${mi('expand_less')} Recolher</button>${actionButtons('packagingKit',kit.id)}</div>
+    </div>
+    <div class="recipe-editor-overview packaging-kit-overview">
+      <div class="form-field recipe-name-field"><label class="label">Nome do kit de embalagem</label>${input('packagingKit',kit.id,'name',kit.name,{className:'field field-name'})}<div class="helper">${esc(kit.note||'Combinação de embalagens usada em um cookie.')}</div></div>
+      <div class="recipe-stat"><span>Itens</span><strong>${(kit.components||[]).length}</strong></div>
+      <div class="recipe-stat"><span>Custo por cookie</span><strong>${money(stats.cost)}</strong></div>
+      <div class="recipe-stat"><span>Frete por cookie</span><strong>${stats.freightEnabled?money(stats.freight):'Não aplicado'}</strong></div>
+    </div>
+    <div class="recipe-list">
+      <div class="recipe-list-top"><div><h3>Composição da embalagem</h3><div class="muted small">Combine sacos, etiquetas, fitas e outros itens. A quantidade é por cookie; use frações se uma embalagem atender a vários cookies.</div></div><button class="button button-quiet button-small" data-action="add-packaging-component" data-id="${esc(kit.id)}">${mi('add')} Item de embalagem</button></div>
+      ${packagingComponentRows(kit)}
+      <div class="divider"></div>
+      <div class="freight-panel">
+        <label class="freight-toggle"><input type="checkbox" class="freight-checkbox" data-entity="packagingKit" data-id="${esc(kit.id)}" data-field="freightEnabled" ${stats.freightEnabled?'checked':''}><span><strong>Adicionar frete neste kit</strong><small>Ative somente nos kits que precisam incluir o custo de transporte.</small></span></label>
+        <div class="form-grid freight-fields">
+          <div class="form-field"><label class="label">Valor total do frete (R$)</label>${input('packagingKit',kit.id,'freightTotal',kit.freightTotal??10,{type:'number',step:'0.01',min:0,className:'field field-money'})}</div>
+          <div class="form-field"><label class="label">Dividir entre quantos cookies?</label>${input('packagingKit',kit.id,'freightCookieQty',kit.freightCookieQty??12,{type:'number',step:'1',min:1,className:'field field-number'})}<div class="helper">Padrão: R$ 10,00 ÷ 12 cookies = ${money(10/12)} por cookie.</div></div>
+          <div class="form-field freight-result"><label class="label">Frete incluído por cookie</label><div class="freight-value">${stats.freightEnabled?money(stats.freight):money(0)}</div><div class="helper">${stats.freightEnabled?'Este valor já está incluído no custo do kit.':'Frete desativado para este kit.'}</div></div>
+        </div>
+      </div>
+      <div class="divider"></div><div class="form-grid packaging-kit-note-grid"><div class="form-field"><label class="label">Observação do kit</label>${input('packagingKit',kit.id,'note',kit.note||'',{className:'field',placeholder:'Opcional'})}</div></div>
+    </div>
+    <div class="recipe-footer"><span>Custo das embalagens por cookie: <strong>${money(stats.componentsCost)}</strong></span><span>Frete rateado: <strong>${stats.freightEnabled?money(stats.freight):money(0)}</strong></span><span>Custo total por cookie: <strong>${money(stats.cost)}</strong></span>${stats.missing?`<span class="price-bad">${stats.missing} item(ns) sem embalagem associada</span>`:''}</div>
+  </section>`;
+}
 function renderPackaging() {
   const packagingItems=sortedRecords('packagings',state.packagings);
   const rows=packagingItems.map((item,index)=>`<tr data-sort-list="packagings" data-sort-item="${esc(item.id)}">
@@ -740,26 +771,20 @@ function renderPackaging() {
     <td>${actionButtons('packaging',item.id)}</td>
   </tr>`).join('');
   const orderedKits=sortedRecords('packagingKits',state.packagingKits);
+  const activePackagingKit=orderedKits.find(kit=>expandedPackagingKitCards.has(kit.id));
   const kits=orderedKits.map((kit,index)=>{
     const stats=packagingKitStats(kit);
-    return `<section class="card recipe-card packaging-kit-card" data-sort-list="packagingKits" data-sort-item="${esc(kit.id)}">
-      <div class="card-header">${sortItemControls('packagingKits',kit.id,index,orderedKits.length)}<div style="flex:1;min-width:190px"><label class="label">Nome do kit de embalagem</label>${input('packagingKit',kit.id,'name',kit.name,{className:'field field-name'})}<div class="helper">${esc(kit.note||'Combinação de embalagens usada em um cookie.')}</div></div>
-        <div class="recipe-summary"><div class="recipe-stat"><span>Itens</span><strong>${(kit.components||[]).length}</strong></div><div class="recipe-stat"><span>Custo por cookie</span><strong>${money(stats.cost)}</strong></div><div class="recipe-stat"><span>Frete por cookie</span><strong>${stats.freightEnabled?money(stats.freight):'Não aplicado'}</strong></div></div>${actionButtons('packagingKit',kit.id)}
+    const expanded=activePackagingKit?.id===kit.id;
+    return `<section class="card recipe-card recipe-tile packaging-kit-tile ${expanded?'is-selected':''}" data-sort-list="packagingKits" data-sort-item="${esc(kit.id)}">
+      <div class="recipe-tile-top">
+        ${sortItemControls('packagingKits',kit.id,index,orderedKits.length)}
+        <button type="button" class="recipe-card-toggle" data-action="toggle-packaging-kit" data-id="${esc(kit.id)}" aria-expanded="${expanded}">
+          <span class="recipe-card-title">${esc(kit.name||'Kit sem nome')}</span>
+          <span class="recipe-card-meta"><span>${(kit.components||[]).length} ${(kit.components||[]).length===1?'item':'itens'}</span><strong>${money(stats.cost)} / cookie</strong><span>${stats.freightEnabled?'Frete incluído':'Sem frete'}</span></span>
+          <span class="expand-caret" aria-hidden="true">${mi(expanded?'expand_less':'expand_more')}</span>
+        </button>
+        ${actionButtons('packagingKit',kit.id)}
       </div>
-      <div class="recipe-list"><div class="recipe-list-top"><div><h3>Composição da embalagem</h3><div class="muted small">Combine sacos, etiquetas, fitas e outros itens. A quantidade é por cookie; use frações se uma embalagem atender a vários cookies.</div></div><button class="button button-quiet button-small" data-action="add-packaging-component" data-id="${esc(kit.id)}">+ Item de embalagem</button></div>
-        ${packagingComponentRows(kit)}
-        <div class="divider"></div>
-        <div class="freight-panel">
-          <label class="freight-toggle"><input type="checkbox" class="freight-checkbox" data-entity="packagingKit" data-id="${esc(kit.id)}" data-field="freightEnabled" ${stats.freightEnabled?'checked':''}><span><strong>Adicionar frete neste kit</strong><small>Ative somente nos kits que precisam incluir o custo de transporte.</small></span></label>
-          <div class="form-grid freight-fields">
-            <div class="form-field"><label class="label">Valor total do frete (R$)</label>${input('packagingKit',kit.id,'freightTotal',kit.freightTotal??10,{type:'number',step:'0.01',min:0,className:'field field-money'})}</div>
-            <div class="form-field"><label class="label">Dividir entre quantos cookies?</label>${input('packagingKit',kit.id,'freightCookieQty',kit.freightCookieQty??12,{type:'number',step:'1',min:1,className:'field field-number'})}<div class="helper">Padrão: R$ 10,00 ÷ 12 cookies = ${money(10/12)} por cookie.</div></div>
-            <div class="form-field freight-result"><label class="label">Frete incluído por cookie</label><div class="freight-value">${stats.freightEnabled?money(stats.freight):money(0)}</div><div class="helper">${stats.freightEnabled?'Este valor já está incluído no custo do kit.':'Frete desativado para este kit.'}</div></div>
-          </div>
-        </div>
-        <div class="divider"></div><div class="form-grid"><div class="form-field" style="grid-column:span 2"><label class="label">Observação do kit</label>${input('packagingKit',kit.id,'note',kit.note||'',{className:'field',placeholder:'Opcional'})}</div></div>
-      </div>
-      <div class="recipe-footer"><span>Custo das embalagens por cookie: <strong>${money(stats.componentsCost)}</strong></span><span>Frete rateado: <strong>${stats.freightEnabled?money(stats.freight):money(0)}</strong></span><span>Custo total por cookie: <strong>${money(stats.cost)}</strong></span>${stats.missing?`<span class="price-bad">${stats.missing} item(ns) sem embalagem associada</span>`:''}</div>
     </section>`;
   }).join('');
   return `${pageHeading('BASE DE CUSTOS','Embalagens','Cadastre cada embalagem comprada. Depois crie combinações e selecione o kit usado em cada sabor.')}
@@ -770,56 +795,69 @@ function renderPackaging() {
     </div>
     <div class="section-head"><div><h2>Kits de embalagem</h2><p>Monte combinações reutilizáveis. O custo por cookie é a soma do custo de cada item × quantidade usada.</p></div></div>
     ${sortToolbar('packagingKits')}
-    <div class="stack">${kits||'<div class="empty-state"><strong>Nenhum kit de embalagem</strong>Cadastre um kit para combinar suas embalagens.</div>'}</div>
+    <div class="recipe-grid packaging-kit-grid">${kits||'<div class="empty-state"><strong>Nenhum kit de embalagem</strong>Cadastre um kit para combinar suas embalagens.</div>'}</div>
+    ${activePackagingKit?renderPackagingKitEditor(activePackagingKit):''}
     <p class="bottom-note">Os kits de embalagem são independentes dos kits de venda. Se uma caixa acomoda quatro cookies, você pode considerar 0,25 unidade dessa caixa por cookie ou criar uma composição apropriada para o kit de venda.</p>`;
 }
-
 function renderCookies() {
   const items=sortedRecords('cookies',state.cookies);
-  const rows = items.map((cookie,index)=>{
-    const stats = cookieStats(cookie);
-    const fillingOptions=sortedRecords('fillings',state.fillings.filter(x=>x.kind!=='finishing')).map(x=>({id:x.id,name:x.name}));
-    const finishingOptions=sortedRecords('fillings',state.fillings.filter(x=>x.kind==='finishing')).map(x=>({id:x.id,name:x.name}));
-    return `<tr data-sort-list="cookies" data-sort-item="${esc(cookie.id)}">
-      <td>${sortItemControls('cookies',cookie.id,index,items.length)}</td>
-      <td class="name-cell">${input('cookie',cookie.id,'name',cookie.name,{className:'field field-sm field-name'})}</td>
-      <td>${select('cookie',cookie.id,'doughId',cookie.doughId,sortedRecords('doughs',state.doughs).map(x=>({id:x.id,name:x.name})),{className:'field field-sm field-select',placeholder:'Sem massa',allowBlank:true})}</td>
-      <td class="num money">${money(stats.doughCost)}</td>
-      <td>${select('cookie',cookie.id,'fillingId',cookie.fillingId,fillingOptions,{className:'field field-sm field-select',placeholder:'Sem recheio',allowBlank:true})}</td>
-      <td class="num money">${money(stats.fillingCost)}</td>
-      <td>${select('cookie',cookie.id,'finishingId',cookie.finishingId||'',finishingOptions,{className:'field field-sm field-select',placeholder:'Sem finalização',allowBlank:true})}</td>
-      <td class="num money">${money(stats.finishingCost)}</td>
-      <td class="num money">${money(stats.ingredientCost)}</td>
-      <td>${select('cookie',cookie.id,'packagingKitId',cookie.packagingKitId||'',sortedRecords('packagingKits',state.packagingKits).map(x=>({id:x.id,name:x.name})),{className:'field field-sm field-select',placeholder:'Sem embalagem',allowBlank:true})}<div class="muted small num">${money(stats.packaging)}</div></td>
-      <td class="num">${input('cookie',cookie.id,'fixed',cookie.fixed,{type:'number',step:'0.01',min:0,className:'field field-sm field-money'})}</td>
-      <td class="num">${input('cookie',cookie.id,'labor',cookie.labor,{type:'number',step:'0.01',min:0,className:'field field-sm field-money'})}</td>
-      <td class="num strong money">${money(stats.total)}${stats.needsDough||stats.needsFilling||stats.needsFinishing||stats.needsPackaging?'<div class="small price-bad">Vínculo pendente</div>':''}</td>
-      <td>${actionButtons('cookie',cookie.id)}</td>
-    </tr>`;
+  const fillingOptions=sortedRecords('fillings',state.fillings.filter(x=>x.kind!=='finishing')).map(x=>({id:x.id,name:x.name}));
+  const finishingOptions=sortedRecords('fillings',state.fillings.filter(x=>x.kind==='finishing')).map(x=>({id:x.id,name:x.name}));
+  const doughOptions=sortedRecords('doughs',state.doughs).map(x=>({id:x.id,name:x.name}));
+  const packagingOptions=sortedRecords('packagingKits',state.packagingKits).map(x=>({id:x.id,name:x.name}));
+  const cards=items.map((cookie,index)=>{
+    const stats=cookieStats(cookie);
+    const hasPending=stats.needsDough||stats.needsFilling||stats.needsFinishing||stats.needsPackaging;
+    return `<section class="card cost-editor-card" data-sort-list="cookies" data-sort-item="${esc(cookie.id)}">
+      <div class="cost-card-heading">
+        ${sortItemControls('cookies',cookie.id,index,items.length)}
+        <div class="cost-card-name-field"><label class="label">Sabor</label>${input('cookie',cookie.id,'name',cookie.name,{className:'field field-name'})}</div>
+        <div class="cost-card-total"><span>Custo total por cookie</span><strong>${money(stats.total)}</strong>${hasPending?'<em>Vínculo pendente</em>':''}</div>
+        ${actionButtons('cookie',cookie.id)}
+      </div>
+      <div class="cost-editor-grid">
+        <div class="cost-editor-field"><label class="label">Massa usada</label>${select('cookie',cookie.id,'doughId',cookie.doughId,doughOptions,{className:'field field-sm field-select',placeholder:'Sem massa',allowBlank:true})}<div class="cost-field-value">Custo da massa <strong>${money(stats.doughCost)}</strong></div></div>
+        <div class="cost-editor-field"><label class="label">Recheio</label>${select('cookie',cookie.id,'fillingId',cookie.fillingId,fillingOptions,{className:'field field-sm field-select',placeholder:'Sem recheio',allowBlank:true})}<div class="cost-field-value">Custo do recheio <strong>${money(stats.fillingCost)}</strong></div></div>
+        <div class="cost-editor-field"><label class="label">Finalização</label>${select('cookie',cookie.id,'finishingId',cookie.finishingId||'',finishingOptions,{className:'field field-sm field-select',placeholder:'Sem finalização',allowBlank:true})}<div class="cost-field-value">Custo da finalização <strong>${money(stats.finishingCost)}</strong></div></div>
+        <div class="cost-editor-field"><label class="label">Kit de embalagem</label>${select('cookie',cookie.id,'packagingKitId',cookie.packagingKitId||'',packagingOptions,{className:'field field-sm field-select',placeholder:'Sem embalagem',allowBlank:true})}<div class="cost-field-value">Custo da embalagem <strong>${money(stats.packaging)}</strong></div></div>
+      </div>
+      <div class="cost-editor-bottom">
+        <div class="cost-editor-field"><label class="label">Custos fixos por cookie (R$)</label>${input('cookie',cookie.id,'fixed',cookie.fixed,{type:'number',step:'0.01',min:0,className:'field field-sm field-money'})}</div>
+        <div class="cost-editor-field"><label class="label">Mão de obra por cookie (R$)</label>${input('cookie',cookie.id,'labor',cookie.labor,{type:'number',step:'0.01',min:0,className:'field field-sm field-money'})}</div>
+        <div class="cost-summary-metric"><span>Ingredientes</span><strong>${money(stats.ingredientCost)}</strong></div>
+        <div class="cost-summary-metric cost-summary-total"><span>Custo total</span><strong>${money(stats.total)}</strong></div>
+      </div>
+    </section>`;
   }).join('');
   return `${pageHeading('CUSTO DO PRODUTO','Custo por cookie','Combine massa, recheio e, quando houver, uma finalização cadastrada na aba Recheios. O kit de embalagem é configurado separadamente.')}
     ${sortToolbar('cookies')}
-    <div class="card"><div class="card-header"><div><h2>Ficha de custos dos sabores</h2><p>${state.cookies.length} sabores · massa, recheio e finalização alimentam o custo automaticamente.</p></div><span class="pill pill-info">Atualização automática</span></div>
-      <div class="table-wrap"><table><thead><tr><th class="sort-column">Ordem</th><th>Sabor</th><th>Massa usada</th><th class="num">Custo da massa</th><th>Recheio</th><th class="num">Custo do recheio</th><th>Finalização</th><th class="num">Custo da finalização</th><th class="num">Ingredientes</th><th>Kit de embalagem</th><th class="num">Fixos (R$)</th><th class="num">Mão de obra (R$)</th><th class="num">Custo total</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="14"><div class="empty-state">Nenhum sabor cadastrado.</div></td></tr>'}</tbody></table></div>
-      <div class="card-body"><div class="notice">O custo do kit de embalagem vem da aba Embalagens. Fixos e mão de obra continuam sendo valores por cookie. A finalização é opcional e calculada separadamente do recheio.</div></div>
-    </div>`;
+    <div class="card card-header cost-list-intro"><div><h2>Ficha de custos dos sabores</h2><p>${state.cookies.length} sabores · massa, recheio e finalização alimentam o custo automaticamente.</p></div><span class="pill pill-info">Atualização automática</span></div>
+    <div class="cost-editor-list">${cards||'<div class="empty-state"><strong>Nenhum sabor cadastrado</strong>Adicione um sabor para configurar seu custo.</div>'}</div>
+    <div class="card-body cost-list-note"><div class="notice">O custo do kit de embalagem vem da aba Embalagens. Fixos e mão de obra continuam sendo valores por cookie. A finalização é opcional e calculada separadamente do recheio.</div></div>`;
 }
 function renderPrices() {
   const priceItems=sortedRecords('cookies',state.cookies);
-  const rows = priceItems.map((cookie,index)=>{
+  const priceCards = priceItems.map((cookie,index)=>{
     const stats = cookieStats(cookie);
     const marginClass = stats.marginToday < 0.35 ? 'price-bad' : 'price-good';
-    return `<tr data-sort-list="cookies" data-sort-item="${esc(cookie.id)}">
-      <td>${sortItemControls('cookies',cookie.id,index,priceItems.length)}</td><td class="name-cell"><strong>${esc(cookie.name)}</strong><div class="muted small">${money(stats.total)} de custo</div></td>
-      <td class="num">${input('cookie',cookie.id,'markup',cookie.markup,{type:'number',step:'0.1',min:0,className:'field field-sm field-number'})}<div class="muted small">vezes o custo</div></td>
-      <td class="num strong money">${money(stats.suggestedPrice)}</td>
-      <td class="num">${input('cookie',cookie.id,'currentPrice',cookie.currentPrice,{type:'number',step:'0.01',min:0,className:'field field-sm field-money'})}</td>
-      <td class="num money ${stats.profitToday>=0?'price-good':'price-bad'}">${money(stats.profitToday)}</td>
-      <td class="num ${marginClass}">${percent(stats.marginToday,1)}</td>
-      <td class="num">${decimal(stats.actualMarkup,2)}x</td>
-      <td class="num">${input('cookie',cookie.id,'platformFeePct',(num(cookie.platformFee)*100).toFixed(2),{type:'number',step:'0.1',min:0,max:99.99,className:'field field-sm field-money'})}</td>
-      <td class="num strong money">${money(stats.platformPrice)}</td>
-    </tr>`;
+    return `<section class="card price-editor-card" data-sort-list="cookies" data-sort-item="${esc(cookie.id)}">
+      <div class="price-card-heading">
+        ${sortItemControls('cookies',cookie.id,index,priceItems.length)}
+        <div class="price-card-name"><strong>${esc(cookie.name)}</strong><span>${money(stats.total)} de custo por cookie</span></div>
+        <div class="price-card-suggested"><span>Preço sugerido</span><strong>${money(stats.suggestedPrice)}</strong></div>
+      </div>
+      <div class="price-card-inputs">
+        <div class="cost-editor-field"><label class="label">Markup alvo (vezes o custo)</label>${input('cookie',cookie.id,'markup',cookie.markup,{type:'number',step:'0.1',min:0,className:'field field-sm field-number'})}</div>
+        <div class="cost-editor-field"><label class="label">Preço praticado hoje (R$)</label>${input('cookie',cookie.id,'currentPrice',cookie.currentPrice,{type:'number',step:'0.01',min:0,className:'field field-sm field-money'})}</div>
+        <div class="cost-editor-field"><label class="label">Taxa da plataforma (%)</label>${input('cookie',cookie.id,'platformFeePct',(num(cookie.platformFee)*100).toFixed(2),{type:'number',step:'0.1',min:0,max:99.99,className:'field field-sm field-number'})}</div>
+      </div>
+      <div class="price-card-metrics">
+        <div class="price-card-metric"><span>Lucro hoje</span><strong class="${stats.profitToday>=0?'price-good':'price-bad'}">${money(stats.profitToday)}</strong></div>
+        <div class="price-card-metric"><span>Margem hoje</span><strong class="${marginClass}">${percent(stats.marginToday,1)}</strong></div>
+        <div class="price-card-metric"><span>Markup real</span><strong>${decimal(stats.actualMarkup,2)}x</strong></div>
+        <div class="price-card-metric price-platform-metric"><span>Preço na plataforma</span><strong>${money(stats.platformPrice)}</strong></div>
+      </div>
+    </section>`;
   }).join('');
   const orderedSalesKits=sortedRecords('kits',state.kits);
   const kits = orderedSalesKits.map((kit,index)=>{
@@ -830,10 +868,9 @@ function renderPrices() {
   }).join('');
   return `${pageHeading('PRECIFICAÇÃO','Preço de venda','Compare o preço atual com o custo total. O preço sugerido preserva a regra original: custo × markup.')}
     ${sortToolbar('cookies')}
-    <div class="card"><div class="card-header"><div><h2>Preço por sabor</h2><p>A margem é calculada sobre o preço praticado hoje. Valores abaixo de 35% ficam sinalizados.</p></div></div>
-      <div class="table-wrap"><table><thead><tr><th class="sort-column">Ordem</th><th>Sabor</th><th class="num">Markup alvo</th><th class="num">Preço sugerido</th><th class="num">Preço hoje</th><th class="num">Lucro hoje</th><th class="num">Margem hoje</th><th class="num">Markup real</th><th class="num">Taxa plataforma (%)</th><th class="num">Preço plataforma</th></tr></thead><tbody>${rows||'<tr><td colspan="10"><div class="empty-state">Cadastre um sabor na aba Custo por cookie.</div></td></tr>'}</tbody></table></div>
-      <div class="card-body"><div class="notice">O preço para plataforma usa preço atual ÷ (1 − taxa), seguindo a planilha original. Confirme a taxa no seu contrato. Markup é multiplicador sobre custo, não é a mesma coisa que margem.</div></div>
-    </div>
+    <div class="card card-header cost-list-intro"><div><h2>Preço por sabor</h2><p>A margem é calculada sobre o preço praticado hoje. Valores abaixo de 35% ficam sinalizados.</p></div></div>
+    <div class="price-editor-list">${priceCards||'<div class="empty-state">Cadastre um sabor na aba Custo por cookie.</div>'}</div>
+    <div class="card-body cost-list-note"><div class="notice">O preço para plataforma usa preço atual ÷ (1 − taxa), seguindo a planilha original. Confirme a taxa no seu contrato. Markup é multiplicador sobre custo, não é a mesma coisa que margem.</div></div>
     <div class="section-head"><div><h2>Kits e combos</h2><p>O custo considera quantidade × custo unitário do sabor base. O preço considera o preço atual do sabor base e o desconto informado.</p></div></div>
     ${sortToolbar('kits')}
     <div class="kit-grid">${kits||'<div class="empty-state">Nenhum kit cadastrado.</div>'}</div>
@@ -868,6 +905,7 @@ function duplicateRecord(type,id) {
   if (type==='dough' || type==='filling' || type==='packagingKit') copy.components=(source.components||[]).map(c=>({...c,id:makeId(type==='dough'?'dc':type==='filling'?'fc':'pack-component')}));
   list.splice(list.findIndex(x=>x.id===id)+1,0,copy);
   if(type==='dough'||type==='filling') { expandedRecipeCards.clear(); expandedRecipeCards.add(copy.id); }
+  if(type==='packagingKit') { expandedPackagingKitCards.clear(); expandedPackagingKitCards.add(copy.id); }
   const collections={ingredient:'ingredients',dough:'doughs',filling:'fillings',cookie:'cookies',kit:'kits',packaging:'packagings',packagingKit:'packagingKits'};
   pendingScrollTo={collection:collections[type],id:copy.id};
   saveState(); render(); showToast('Item duplicado.');
@@ -894,7 +932,7 @@ function deleteRecord(type,id) {
     if (type==='filling') state.cookies.forEach(c=>{if(c.fillingId===id)c.fillingId='';if(c.finishingId===id)c.finishingId='';});
     if (type==='cookie') state.kits.forEach(k=>{if(k.baseCookieId===id)k.baseCookieId='';});
     if (type==='packaging') state.packagingKits.forEach(k=>k.components=(k.components||[]).filter(c=>c.packagingId!==id));
-    if (type==='packagingKit') state.cookies.forEach(c=>{if(c.packagingKitId===id)c.packagingKitId='';});
+    if (type==='packagingKit') { state.cookies.forEach(c=>{if(c.packagingKitId===id)c.packagingKitId='';}); expandedPackagingKitCards.delete(id); }
     saveState(); render(); showToast('Cadastro excluído e referências ajustadas.');
   });
 }
@@ -930,11 +968,11 @@ function addRecord(type) {
     packQty:fieldDefault('packaging','packQty',state.packagings,1),
     unit:fieldDefault('packaging','unit',state.packagings,'un'),note:''
   });
-  if (type==='packagingKit') state.packagingKits.push({
+  if (type==='packagingKit') { state.packagingKits.push({
     id,name:'Novo kit de embalagem',note:'',components:[],freightEnabled:false,
     freightTotal:fieldDefault('packagingKit','freightTotal',state.packagingKits,10),
     freightCookieQty:fieldDefault('packagingKit','freightCookieQty',state.packagingKits,12)
-  });
+  }); expandedPackagingKitCards.clear(); expandedPackagingKitCards.add(id); }
   const collections={ingredient:'ingredients',dough:'doughs',filling:'fillings',cookie:'cookies',kit:'kits',packaging:'packagings',packagingKit:'packagingKits'};
   pendingScrollTo={collection:collections[type],id};
   floatingMenuOpen=false;
@@ -1114,6 +1152,7 @@ function handleAction(button) {
   else if(action==='toggle-mobile-drawer') toggleMobileDrawer();
   else if(action==='close-mobile-drawer') closeMobileDrawer();
   else if(action==='toggle-card') { const cardId=id; if(expandedRecipeCards.has(cardId)) expandedRecipeCards.delete(cardId); else { expandedRecipeCards.clear(); expandedRecipeCards.add(cardId); } render(); }
+  else if(action==='toggle-packaging-kit') { if(expandedPackagingKitCards.has(id)) expandedPackagingKitCards.delete(id); else { expandedPackagingKitCards.clear(); expandedPackagingKitCards.add(id); } render(); }
   else if(action==='move-item') moveItem(button.dataset.listKey,id,button.dataset.direction);
   else if(action==='duplicate') duplicateRecord(type,id);
   else if(action==='delete') deleteRecord(type,id);

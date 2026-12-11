@@ -797,3 +797,177 @@ body.mobile-drawer-active { overflow: hidden; }
 }
 
 .auth-brand-mark { color: #360B1D; }
+
+/* ==========================================================
+   V3 — refinamento de alinhamento e leitura inspirado no Stitch
+   ========================================================== */
+:root { --sidebar-width: 240px; }
+
+/* Cabeçalho: conta agrupada + ações com ícones, como na referência Stitch. */
+.topbar { align-items: center; justify-content: space-between; gap: 18px; }
+.header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.header-account-pill {
+  display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: min(420px, 34vw);
+  padding: 5px 9px; border: 1px solid var(--outline); border-radius: 999px;
+  background: rgba(240,229,220,.58); color: var(--ink);
+}
+.header-account-icon { flex: 0 0 auto; font-size: 17px; color: var(--muted); }
+.header-account-pill .account-email {
+  display: inline-block; max-width: 185px; min-width: 0; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: var(--ink); font-size: 11px; line-height: 1.2;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.header-account-pill .google-linked-status {
+  flex: 0 0 auto; padding: 4px 7px; border: 0; border-radius: 999px; background: var(--surface-tint);
+  color: var(--on-surface-tint); font-size: 10px; font-weight: 650; line-height: 1.2;
+}
+.header-account-pill .google-linked-status > span {
+  width: 14px; height: 14px; background: transparent; color: var(--success); font-size: 14px;
+}
+.header-link-google { min-height: 26px; padding: 4px 7px; font-size: 10px; white-space: nowrap; }
+.header-action-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 7px 10px; white-space: nowrap; }
+.header-action-button .material-symbols-outlined { font-size: 16px; line-height: 1; }
+@media (max-width: 1180px) and (min-width: 761px) {
+  :root { --sidebar-width: 210px; }
+  .header-account-pill { max-width: 290px; gap: 5px; padding: 5px 7px; }
+  .header-account-pill .account-email { max-width: 128px; }
+  .header-actions { gap: 5px; }
+  .header-action-button { padding-left: 8px; padding-right: 8px; font-size: 11px; }
+}
+
+/* O status fica na área de conteúdo, sem cobrir texto do rodapé da sidebar. */
+.save-indicator-floating { left: calc(var(--sidebar-width) + 16px); bottom: max(16px, env(safe-area-inset-bottom)); }
+
+/* Alinhamento consistente de ícones, textos e controles de ordenação. */
+.nav-item { align-items: center; }
+.nav-item .nav-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 19px; line-height: 1; }
+.button-icon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.button-icon .material-symbols-outlined { display: block; line-height: 1; }
+.sort-item-controls { min-width: 0; gap: 3px; flex: 0 0 auto; align-items: center; }
+.sort-item-controls .drag-handle, .sort-item-controls .sort-move {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 22px;
+  width: 22px; height: 22px; padding: 0; line-height: 1; border: 1px solid var(--outline);
+  background: var(--surface-card); border-radius: 6px;
+}
+.sort-item-controls .material-symbols-outlined { display: block; font-size: 15px; line-height: 1; }
+.recipe-tile-top { align-items: center; }
+.recipe-tile .sort-item-controls { flex: 0 0 auto; min-width: 0; flex-direction: row; gap: 2px; }
+.recipe-tile .sort-item-controls .drag-handle, .recipe-tile .sort-item-controls .sort-move { width: 20px; height: 21px; flex-basis: 20px; border: 0; background: transparent; }
+.recipe-tile .sort-item-controls .material-symbols-outlined { font-size: 14px; }
+.recipe-tile .actions-cell { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
+.recipe-tile .button-icon { display: inline-flex; flex: 0 0 26px; width: 26px; height: 26px; }
+.recipe-card-toggle { align-self: stretch; text-align: left; }
+.recipe-card-title { text-align: left; }
+.recipe-card-meta { align-items: center; }
+
+/* Kits de embalagem: resumo em cards pequenos e uma ficha expandida por vez. */
+.packaging-kit-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.packaging-kit-tile .recipe-tile-top { min-height: 86px; }
+.packaging-kit-tile .recipe-card-meta { display: flex; flex-wrap: wrap; }
+.packaging-kit-overview { grid-template-columns: minmax(220px,2fr) repeat(3,minmax(105px,.7fr)); }
+.packaging-kit-expanded-panel .recipe-list { padding-top: 14px; }
+.packaging-kit-expanded-panel .packaging-line-head,
+.packaging-kit-expanded-panel .recipe-line { grid-template-columns: minmax(0,1.7fr) minmax(120px,.65fr) minmax(115px,.65fr) 34px; }
+.packaging-kit-note-grid { grid-template-columns: minmax(240px,1fr); }
+
+/* Custo por cookie: cada sabor é um painel editável, sem tabela larga nem scroll lateral. */
+.cost-list-intro { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 11px; border-radius: 14px; }
+.cost-list-intro.card-header { border-bottom: 0; padding: 15px 18px; }
+.cost-list-intro .pill { flex: 0 0 auto; }
+.cost-editor-list, .price-editor-list { display: grid; gap: 12px; min-width: 0; }
+.cost-editor-card, .price-editor-card { min-width: 0; padding: 14px 16px; overflow: visible; }
+.cost-card-heading {
+  display: grid; grid-template-columns: auto minmax(180px,1fr) minmax(145px,auto) auto;
+  align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line);
+}
+.cost-card-name-field { min-width: 0; }
+.cost-card-name-field .field { max-width: 100%; }
+.cost-card-total { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 130px; text-align: right; }
+.cost-card-total span { color: var(--muted); font-size: 10px; font-weight: 650; }
+.cost-card-total strong { color: var(--primary-contrast); font-size: 20px; font-variant-numeric: tabular-nums; }
+.cost-card-total em { color: var(--danger); font-size: 10px; font-style: normal; }
+.cost-editor-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; padding: 13px 0; }
+.cost-editor-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cost-editor-field .label { margin: 0; min-height: 15px; }
+.cost-editor-field .field { width: 100%; min-width: 0; }
+.cost-field-value { display: flex; justify-content: space-between; align-items: baseline; gap: 7px; color: var(--muted); font-size: 10px; line-height: 1.35; }
+.cost-field-value strong { color: var(--ink); font-size: 11px; white-space: nowrap; }
+.cost-editor-bottom { display: grid; grid-template-columns: minmax(110px,.8fr) minmax(130px,.8fr) minmax(135px,1fr) minmax(135px,1fr); gap: 12px; align-items: end; padding-top: 12px; border-top: 1px solid var(--line); }
+.cost-summary-metric { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 8px 11px; border-radius: 9px; background: var(--surface-secondary); }
+.cost-summary-metric span { color: var(--muted); font-size: 10px; font-weight: 600; }
+.cost-summary-metric strong { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+.cost-summary-total { background: var(--surface-tint); }
+.cost-summary-total strong { color: var(--primary-contrast); }
+.cost-list-note { padding: 10px 0 0; }
+
+/* Preço: valores e campos ficam organizados por sabor, sem rolagem horizontal. */
+.price-card-heading { display: grid; grid-template-columns: auto minmax(180px,1fr) minmax(135px,auto); align-items: center; gap: 12px; padding-bottom: 11px; border-bottom: 1px solid var(--line); }
+.price-card-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.price-card-name strong { color: var(--ink); font-size: 14px; }
+.price-card-name span { color: var(--muted); font-size: 10px; }
+.price-card-suggested { display: flex; flex-direction: column; gap: 2px; text-align: right; }
+.price-card-suggested span { color: var(--muted); font-size: 10px; font-weight: 650; }
+.price-card-suggested strong { color: var(--primary-contrast); font-size: 19px; font-variant-numeric: tabular-nums; }
+.price-card-inputs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; padding: 12px 0; }
+.price-card-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; padding-top: 11px; border-top: 1px solid var(--line); }
+.price-card-metric { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 10px; border-radius: 9px; background: var(--surface-secondary); }
+.price-card-metric span { color: var(--muted); font-size: 10px; font-weight: 600; }
+.price-card-metric strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.price-platform-metric { background: var(--surface-tint); }
+.price-platform-metric strong { color: var(--primary-contrast); }
+
+@media (max-width: 1180px) {
+  .packaging-kit-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .cost-editor-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .cost-editor-bottom { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .price-card-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 900px) {
+  .cost-card-heading { grid-template-columns: auto minmax(150px,1fr) minmax(120px,auto) auto; gap: 8px; }
+  .cost-editor-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .price-card-inputs { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .packaging-kit-overview { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .packaging-kit-overview .recipe-name-field { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .save-indicator-floating { left: 10px; bottom: calc(74px + env(safe-area-inset-bottom)); }
+  .topbar { padding: 0 13px; }
+  .header-actions { display: none !important; }
+  .packaging-kit-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+  .packaging-kit-tile .recipe-tile-top { min-height: 88px; padding: 9px 8px; gap: 5px; }
+  .packaging-kit-tile .sort-item-controls { flex-direction: row; min-width: 0; }
+  .packaging-kit-tile .recipe-tile .actions-cell { flex-direction: row; }
+  .packaging-kit-expanded-panel .recipe-line { grid-template-columns: minmax(0,1fr) 108px 32px; }
+  .packaging-kit-expanded-panel .recipe-line .small { display: none; }
+  .packaging-kit-expanded-panel .packaging-line-head { grid-template-columns: minmax(0,1fr) 108px 32px; }
+  .packaging-kit-expanded-panel .packaging-line-head span:nth-child(3) { display: none; }
+  .cost-editor-card, .price-editor-card { padding: 12px; }
+  .cost-card-heading { grid-template-columns: auto minmax(0,1fr) auto; gap: 8px; }
+  .cost-card-heading .cost-card-total { grid-column: 2 / 3; align-items: flex-start; text-align: left; min-width: 0; }
+  .cost-card-heading .actions-cell { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+  .cost-card-heading .sort-item-controls { grid-row: 1 / span 2; align-self: center; flex-wrap: wrap; max-width: 70px; }
+  .cost-editor-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .cost-editor-bottom { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+  .cost-editor-bottom .cost-editor-field { min-width: 0; }
+  .price-card-heading { grid-template-columns: auto minmax(0,1fr) auto; gap: 8px; }
+  .price-card-inputs { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+  .price-card-inputs .cost-editor-field:last-child { grid-column: 1 / -1; }
+  .price-card-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .cost-list-intro { align-items: flex-start; }
+  .cost-list-intro.card-header { padding: 13px; }
+  .cost-list-note { padding: 10px 0 0; }
+}
+@media (max-width: 480px) {
+  .packaging-kit-grid { grid-template-columns: 1fr; }
+  .cost-card-heading { grid-template-columns: auto minmax(0,1fr); }
+  .cost-card-heading .cost-card-total { grid-column: 2; }
+  .cost-card-heading .actions-cell { grid-column: 2; grid-row: auto; justify-content: flex-start; }
+  .cost-card-heading .sort-item-controls { grid-row: 1 / span 3; }
+  .cost-editor-grid, .cost-editor-bottom { grid-template-columns: 1fr 1fr; }
+  .price-card-heading { grid-template-columns: auto minmax(0,1fr); }
+  .price-card-suggested { grid-column: 2; text-align: left; }
+  .price-card-inputs { grid-template-columns: 1fr; }
+  .price-card-inputs .cost-editor-field:last-child { grid-column: auto; }
+  .price-card-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .recipe-expanded-heading { align-items: center; }
+}
