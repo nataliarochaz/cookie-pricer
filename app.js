@@ -91,6 +91,8 @@ let pendingScrollTo = null;
 let floatingMenuOpen = false;
 const expandedRecipeCards = new Set();
 const expandedPackagingKitCards = new Set();
+// Filtros locais da interface: não são gravados no banco nem no backup.
+const liveSearchQueries = {ingredients:'',doughs:'',fillings:'',packagings:'',packagingKits:'',cookies:'',kits:''};
 
 // Estado de autenticação e sincronização em nuvem.
 let supabaseClient = null;
@@ -134,6 +136,7 @@ function sortValue(collection,item,field) {
   switch(collection) {
     case 'ingredients':
       if(field==='unitCost') return unitCost(item);
+      if(field==='unit') return item.unit || '';
       return field==='name' ? (item.name||'') : num(item[field]);
     case 'doughs': {
       const stats=doughStats(item);
@@ -208,9 +211,10 @@ function moveItem(collection,id,directionOrTarget) {
   const list=collectionForSort(collection);
   if(!list.length) return;
   const currentMode=state?.sortOrders?.[collection] || 'manual';
-  // Reordena a lista exatamente como ela está sendo exibida. Ao mover um item
-  // em uma ordenação automática, a visualização passa para "Ordem manual".
-  const visibleOrder=sortedRecords(collection,list);
+  // Mantém a movimentação coerente com o que está visível quando há uma busca.
+  const fullOrder=sortedRecords(collection,list);
+  const query=liveSearchQueries[collection] || '';
+  const visibleOrder=searchRecords(collection,fullOrder,query);
   const from=visibleOrder.findIndex(item=>item.id===id);
   if(from<0) return;
   let to=-1;
@@ -220,7 +224,17 @@ function moveItem(collection,id,directionOrTarget) {
   if(to<0 || to>=visibleOrder.length || to===from) return;
   const [item]=visibleOrder.splice(from,1);
   visibleOrder.splice(to,0,item);
-  list.splice(0,list.length,...visibleOrder);
+
+  if(query.trim()) {
+    // Reposiciona os resultados nas mesmas posições da lista completa, sem
+    // deslocar os registros que não correspondem ao filtro.
+    const visibleIds=new Set(searchRecords(collection,fullOrder,query).map(entry=>entry.id));
+    let visibleIndex=0;
+    const reorderedFull=fullOrder.map(entry=>visibleIds.has(entry.id)?visibleOrder[visibleIndex++]:entry);
+    list.splice(0,list.length,...reorderedFull);
+  } else {
+    list.splice(0,list.length,...visibleOrder);
+  }
   state.sortOrders=state.sortOrders||{};
   state.sortOrders[collection]='manual';
   saveState(); render();
@@ -708,6 +722,9 @@ function render() {
   if (currentView === 'home' && mainMobile) {
     mainDesktop.innerHTML = renderStitchHomeDesktop();
     mainMobile.innerHTML = renderStitchHomeMobile();
+  } else if (currentView === 'ingredients' && mainMobile) {
+    mainDesktop.innerHTML = renderIngredients() + renderFloatingAdd();
+    mainMobile.innerHTML = renderIngredientsMobile() + renderFloatingAdd();
   } else {
     const content = (views[currentView] || renderHome)() + renderFloatingAdd();
     mainDesktop.innerHTML = content;
@@ -763,25 +780,171 @@ function renderHome() {
     </div>
     <p class="bottom-note">Os cadastros iniciais reproduzem os exemplos da planilha original. Revise os preços de compra e os valores preenchidos antes de usar os resultados como referência comercial.</p>`;
 }
+function normalizeSearchText(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('pt-BR')
+    .trim();
+}
+function searchableRecordText(collection,item) {
+  switch(collection) {
+    case 'ingredients': return `${item?.name||''} ${item?.note||''}`;
+    case 'doughs': return `${item?.name||''}`;
+    case 'fillings': return `${item?.name||''} ${item?.note||''} ${item?.kind==='finishing'?'finalização':'recheio'}`;
+    case 'packagings': return `${item?.name||''} ${item?.note||''}`;
+    case 'packagingKits': return `${item?.name||''} ${item?.note||''}`;
+    case 'cookies': return `${item?.name||''}`;
+    case 'kits': return `${item?.name||''}`;
+    default: return `${item?.name||''}`;
+  }
+}
+function searchRecords(collection,records,query) {
+  const needle=normalizeSearchText(query);
+  if(!needle) return records.slice();
+  return records.filter(item=>normalizeSearchText(searchableRecordText(collection,item)).includes(needle));
+}
+function stitchIngredientSortSelect(mobile=false) {
+  const selected=state?.sortOrders?.ingredients || 'manual';
+  const options=[
+    ['manual','Ordem manual (salva)'],
+    ['name-asc','Nome (A–Z)'],
+    ['name-desc','Nome (Z–A)'],
+    ['price-desc','Preço pago (maior–menor)'],
+    ['price-asc','Preço pago (menor–maior)'],
+    ['unitCost-desc','Custo unitário (maior–menor)'],
+    ['unitCost-asc','Custo unitário (menor–maior)'],
+    ['packQty-desc','Quantidade comprada (maior–menor)'],
+    ['packQty-asc','Quantidade comprada (menor–maior)'],
+    ['unit-asc','Unidade de compra']
+  ];
+  const label=mobile?'Ordenação: ':'Ordenar por: ';
+  return `<select ${mobile?'aria-label="Ordenar insumos"':'id="sort-insumos"'} data-sort-list-select="ingredients" class="${mobile?'w-full min-h-[40px] px-gutter-md rounded bg-surface-card text-on-surface border border-outline-strong font-body text-body-sm focus:border-primary-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-primary':'min-h-[40px] px-gutter-md py-gutter-xs rounded bg-surface-card text-on-surface border border-outline-strong font-body text-body-sm focus:border-primary-deep focus:ring-2 focus:ring-surface-tint focus:outline-none focus-visible:ring-2 focus-visible:ring-primary'}">${options.map(([value,text])=>`<option value="${value}" ${selected===value?'selected':''}>${esc(label+text)}</option>`).join('')}</select>`;
+}
+function stitchIngredientSearchInput(mobile=false) {
+  const query=liveSearchQueries.ingredients || '';
+  return `<div class="relative flex items-center ${mobile?'':'w-full sm:w-80'}">
+    <span class="material-symbols-outlined text-[18px] text-text-subtle absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+    <input type="search" data-search-list="ingredients" value="${esc(query)}" placeholder="${mobile?'Buscar insumo...':'Buscar insumo por nome ou observação...'}" aria-label="Buscar insumo por nome ou observação" class="w-full min-h-[${mobile?'44':'40'}px] pl-10 pr-gutter-md ${mobile?'':'py-gutter-xs'} rounded bg-surface-card text-on-surface border border-outline-strong font-body text-body-md placeholder:text-text-subtle focus:border-primary-deep ${mobile?'focus:outline-none':'focus:ring-2 focus:ring-surface-tint focus:outline-none'} focus-visible:ring-2 focus-visible:ring-primary">
+  </div>`;
+}
+function ingredientMoveControls(id,index,length,mobile=false) {
+  const buttonClass=mobile?'w-9 h-9 rounded border border-outline inline-flex items-center justify-center text-text-secondary':'w-7 h-7 rounded hover:bg-surface-secondary inline-flex items-center justify-center text-text-secondary';
+  const iconClass=mobile?'text-[18px]':'text-[16px]';
+  return `<div class="inline-flex items-center ${mobile?'gap-1':'gap-0.5'}" aria-label="Reordenar insumo">
+    <button type="button" class="${buttonClass}" title="Mover para cima" aria-label="Mover para cima" data-action="move-item" data-list-key="ingredients" data-id="${esc(id)}" data-direction="up" ${index<=0?'disabled':''}><span class="material-symbols-outlined ${iconClass}" aria-hidden="true">arrow_upward</span></button>
+    <button type="button" class="${buttonClass}" title="Mover para baixo" aria-label="Mover para baixo" data-action="move-item" data-list-key="ingredients" data-id="${esc(id)}" data-direction="down" ${index<0||index>=length-1?'disabled':''}><span class="material-symbols-outlined ${iconClass}" aria-hidden="true">arrow_downward</span></button>
+  </div>`;
+}
+function stitchIngredientDesktopActions(id) {
+  return `<div class="inline-flex items-center gap-gutter-xs">
+    <button type="button" aria-label="Duplicar insumo" title="Duplicar" data-action="duplicate" data-type="ingredient" data-id="${esc(id)}" class="w-8 h-8 rounded hover:bg-surface-secondary inline-flex items-center justify-center text-text-secondary">${mi('content_copy','text-[18px]')}</button>
+    <button type="button" aria-label="Excluir insumo" title="Excluir" data-action="delete" data-type="ingredient" data-id="${esc(id)}" class="w-8 h-8 rounded hover:bg-error-container inline-flex items-center justify-center text-error">${mi('delete','text-[18px]')}</button>
+  </div>`;
+}
+function stitchIngredientMobileActions(id) {
+  return `<div class="flex items-center gap-gutter-sm">
+    <button type="button" data-action="duplicate" data-type="ingredient" data-id="${esc(id)}" class="inline-flex items-center gap-1 px-gutter-md min-h-[40px] rounded border border-outline text-on-surface font-label text-label-md">${mi('content_copy','text-[16px]')}<span>Duplicar</span></button>
+    <button type="button" aria-label="Excluir insumo" title="Excluir" data-action="delete" data-type="ingredient" data-id="${esc(id)}" class="inline-flex items-center justify-center w-9 h-9 rounded border border-error/30 text-error">${mi('delete','text-[18px]')}</button>
+  </div>`;
+}
+function ingredientSearchRowAttrs(ing,query) {
+  const text=normalizeSearchText(searchableRecordText('ingredients',ing));
+  return `data-search-item="ingredients" data-search-text="${esc(text)}"${searchRecords('ingredients',[ing],query).length?'':' hidden'}`;
+}
 function renderIngredients() {
   const items=sortedRecords('ingredients',state.ingredients);
-  const rows = items.map((ing,index)=>`<tr data-sort-list="ingredients" data-sort-item="${esc(ing.id)}">
-    <td>${sortItemControls('ingredients',ing.id,index,items.length)}</td>
-    <td class="name-cell">${input('ingredient',ing.id,'name',ing.name,{className:'field field-sm field-name'})}</td>
-    <td class="num">${input('ingredient',ing.id,'price',ing.price,{type:'number',step:'0.01',min:0,className:'field field-sm field-money'})}</td>
-    <td class="num">${input('ingredient',ing.id,'packQty',ing.packQty,{type:'number',step:'0.01',min:0,className:'field field-sm field-number'})}</td>
-    <td>${select('ingredient',ing.id,'unit',ing.unit,[{id:'g',name:'g'},{id:'kg',name:'kg'},{id:'ml',name:'ml'},{id:'un',name:'un'}],{className:'field field-sm field-select'})}</td>
-    <td class="num strong money">${unitCostText(unitCost(ing),baseUnit(ing.unit))}</td>
-    <td>${input('ingredient',ing.id,'note',ing.note||'',{className:'field field-sm',placeholder:'Observação'})}</td>
-    <td>${actionButtons('ingredient',ing.id)}</td>
-  </tr>`).join('');
-  return `${pageHeading('BASE DE CUSTOS','Insumos','Informe quanto pagou e a quantidade comprada. Se comprar em kg, o preço é convertido automaticamente para R$/g; nas receitas, a quantidade continua sendo informada em g, ml ou unidade.')}
-    ${sortToolbar('ingredients')}
-    <div class="card"><div class="card-header"><div><h2>Lista de insumos</h2><p>${state.ingredients.length} itens cadastrados · os valores alimentam as massas e os recheios.</p></div><span class="pill pill-info">Cálculo automático</span></div>
-      <div class="table-wrap"><table><thead><tr><th class="sort-column">Ordem</th><th>Insumo</th><th class="num">Preço pago (R$)</th><th class="num">Qtd. embalagem</th><th>Unidade</th><th class="num">Preço por unidade padronizada</th><th>Observação</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="8"><div class="empty-state">Nenhum insumo cadastrado.</div></td></tr>'}</tbody></table></div>
-    </div>
-    <p class="bottom-note">Exemplo: 1 kg por R$ 3,99 corresponde a R$ 0,003990 por grama. A unidade kg serve apenas para facilitar o cadastro da compra; receitas sempre usam g, ml ou un.</p>`;
+  const query=liveSearchQueries.ingredients || '';
+  const visible=searchRecords('ingredients',items,query);
+  const visiblePositions=new Map(visible.map((item,index)=>[item.id,index]));
+  const rows = items.map(ing=>{
+    const orderIndex=visiblePositions.has(ing.id)?visiblePositions.get(ing.id):-1;
+    return `<tr data-sort-list="ingredients" data-sort-item="${esc(ing.id)}" ${ingredientSearchRowAttrs(ing,query)} class="hover:bg-surface-tint/20 transition-colors duration-state-change">
+      <td class="px-gutter-sm py-gutter-sm text-center">${ingredientMoveControls(ing.id,orderIndex,visible.length,false)}</td>
+      <td class="px-gutter-md py-gutter-sm"><input class="w-full min-h-[36px] px-gutter-sm rounded bg-surface-card text-on-surface border border-outline font-body text-body-md focus:border-primary-deep focus:ring-1 focus:ring-surface-tint focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" type="text" data-entity="ingredient" data-id="${esc(ing.id)}" data-field="name" value="${esc(ing.name)}" aria-label="Nome do insumo"></td>
+      <td class="px-gutter-md py-gutter-sm"><div class="relative flex items-center"><span class="text-body-sm text-text-secondary absolute left-2.5 pointer-events-none">R$</span><input class="w-full min-h-[36px] pl-8 pr-2 rounded bg-surface-card text-on-surface border border-outline font-body text-body-md text-right tabular-nums focus:border-primary-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" type="number" step="0.01" min="0" data-entity="ingredient" data-id="${esc(ing.id)}" data-field="price" value="${esc(ing.price)}" aria-label="Preço pago"></div></td>
+      <td class="px-gutter-md py-gutter-sm"><input class="w-full min-h-[36px] px-gutter-sm rounded bg-surface-card text-on-surface border border-outline font-body text-body-md text-right tabular-nums focus:border-primary-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" type="number" step="0.01" min="0" data-entity="ingredient" data-id="${esc(ing.id)}" data-field="packQty" value="${esc(ing.packQty)}" aria-label="Quantidade comprada"></td>
+      <td class="px-gutter-md py-gutter-sm"><select class="w-full min-h-[36px] px-gutter-sm rounded bg-surface-card text-on-surface border border-outline font-body text-body-sm focus:border-primary-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-entity="ingredient" data-id="${esc(ing.id)}" data-field="unit" aria-label="Unidade de compra">${['kg','g','ml','un'].map(unit=>`<option value="${unit}" ${ing.unit===unit?'selected':''}>${unit}</option>`).join('')}</select></td>
+      <td class="px-gutter-md py-gutter-sm text-right"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-tint bg-surface-tint px-2 py-1 rounded tabular-nums">${unitCostText(unitCost(ing),baseUnit(ing.unit))}</span></td>
+      <td class="px-gutter-md py-gutter-sm"><input class="w-full min-h-[36px] px-gutter-sm rounded bg-surface-card text-text-secondary border border-outline font-body text-body-sm focus:border-primary-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" type="text" data-entity="ingredient" data-id="${esc(ing.id)}" data-field="note" value="${esc(ing.note||'')}" aria-label="Observação" placeholder="Observação"></td>
+      <td class="px-gutter-md py-gutter-sm text-right">${stitchIngredientDesktopActions(ing.id)}</td>
+    </tr>`;
+  }).join('');
+  const emptyText=query?`Nenhum insumo encontrado para “${esc(query)}”.`:'Nenhum insumo cadastrado.';
+  const noResults=visible.length? ' hidden':'';
+  return `<section aria-label="Filtros e ordenação" class="flex flex-wrap items-center justify-between gap-gutter-md">
+      ${stitchIngredientSearchInput(false)}
+      <div class="flex items-center gap-gutter-sm"><label for="sort-insumos" data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Ordenar por:</label>${stitchIngredientSortSelect(false)}</div>
+    </section>
+    <section aria-label="Listagem de insumos">
+      <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="bg-surface-card border border-outline rounded-lg overflow-hidden shadow-sm">
+        <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
+          <thead class="bg-surface-secondary/60 border-b border-outline"><tr>
+            <th scope="col" class="px-gutter-sm py-gutter-md w-16 text-center"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-secondary">Ordem</span></th>
+            <th scope="col" class="px-gutter-md py-gutter-md min-w-[200px]"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-secondary">Nome do insumo</span></th>
+            <th scope="col" class="px-gutter-md py-gutter-md w-32"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-secondary">Preço pago</span></th>
+            <th scope="col" class="px-gutter-md py-gutter-md w-28"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-secondary">Qtd. comprada</span></th>
+            <th scope="col" class="px-gutter-md py-gutter-md w-28"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-secondary">Unidade</span></th>
+            <th scope="col" class="px-gutter-md py-gutter-md text-right w-40"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-secondary">Custo unitário</span></th>
+            <th scope="col" class="px-gutter-md py-gutter-md min-w-[160px]"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-secondary">Observação</span></th>
+            <th scope="col" class="px-gutter-md py-gutter-md w-24 text-right"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-secondary">Ações</span></th>
+          </tr></thead>
+          <tbody class="divide-y divide-outline">${rows}<tr data-search-empty="ingredients"${noResults}><td colspan="8" class="px-gutter-lg py-gutter-xl text-center text-text-secondary"><span data-search-empty-text="ingredients">${emptyText}</span></td></tr></tbody>
+        </table></div>
+      </div>
+    </section>`;
 }
+function renderIngredientsMobile() {
+  const items=sortedRecords('ingredients',state.ingredients);
+  const query=liveSearchQueries.ingredients || '';
+  const visible=searchRecords('ingredients',items,query);
+  const visiblePositions=new Map(visible.map((item,index)=>[item.id,index]));
+  const cards=items.map(ing=>{
+    const orderIndex=visiblePositions.has(ing.id)?visiblePositions.get(ing.id):-1;
+    return `<article data-sort-list="ingredients" data-sort-item="${esc(ing.id)}" ${ingredientSearchRowAttrs(ing,query)} class="bg-surface-card border border-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md shadow-sm">
+      <div class="flex items-start justify-between gap-gutter-sm"><label class="flex-1 flex flex-col gap-1"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Nome do insumo</span><input type="text" data-entity="ingredient" data-id="${esc(ing.id)}" data-field="name" value="${esc(ing.name)}" aria-label="Nome do insumo" class="w-full min-h-[40px] px-gutter-md rounded bg-surface-card text-on-surface border border-outline-strong font-body text-body-md focus:border-primary-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"></label><div class="flex items-center gap-1 pt-5">${ingredientMoveControls(ing.id,orderIndex,visible.length,true)}</div></div>
+      <div class="grid grid-cols-3 gap-gutter-sm">
+        <label class="flex flex-col gap-1"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Pago (R$)</span><input type="number" step="0.01" min="0" data-entity="ingredient" data-id="${esc(ing.id)}" data-field="price" value="${esc(ing.price)}" aria-label="Preço pago" class="w-full min-h-[40px] px-gutter-sm rounded bg-surface-card text-on-surface border border-outline-strong font-body text-body-md tabular-nums focus:border-primary-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"></label>
+        <label class="flex flex-col gap-1"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Qtd.</span><input type="number" step="0.01" min="0" data-entity="ingredient" data-id="${esc(ing.id)}" data-field="packQty" value="${esc(ing.packQty)}" aria-label="Quantidade comprada" class="w-full min-h-[40px] px-gutter-sm rounded bg-surface-card text-on-surface border border-outline-strong font-body text-body-md tabular-nums focus:border-primary-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"></label>
+        <label class="flex flex-col gap-1"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Unid.</span><select data-entity="ingredient" data-id="${esc(ing.id)}" data-field="unit" aria-label="Unidade de compra" class="w-full min-h-[40px] px-gutter-sm rounded bg-surface-card text-on-surface border border-outline-strong font-body text-body-md focus:border-primary-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">${['kg','g','ml','un'].map(unit=>`<option value="${unit}" ${ing.unit===unit?'selected':''}>${unit}</option>`).join('')}</select></label>
+      </div>
+      <label class="flex flex-col gap-1"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Observação</span><input type="text" data-entity="ingredient" data-id="${esc(ing.id)}" data-field="note" value="${esc(ing.note||'')}" aria-label="Observação" placeholder="Observação" class="w-full min-h-[40px] px-gutter-md rounded bg-surface-card text-text-secondary border border-outline font-body text-body-sm focus:border-primary-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"></label>
+      <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-outline"><div class="flex flex-col"><span data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Custo calculado</span><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-tint bg-surface-tint px-2 py-0.5 rounded tabular-nums mt-0.5">${unitCostText(unitCost(ing),baseUnit(ing.unit))}</span></div>${stitchIngredientMobileActions(ing.id)}</div>
+    </article>`;
+  }).join('');
+  const emptyText=query?`Nenhum insumo encontrado para “${esc(query)}”.`:'Nenhum insumo cadastrado.';
+  return `<div class="flex flex-col gap-gutter-xs"><h1 data-design-text-token="display-md-mobile" class="font-display text-display-md-mobile text-on-surface">Insumos</h1><p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Toque nos campos para editar valores e unidades.</p></div>
+    <div class="flex flex-col gap-gutter-sm">${stitchIngredientSearchInput(true)}${stitchIngredientSortSelect(true)}</div>
+    <section aria-label="Lista de insumos" class="flex flex-col gap-gutter-md">${cards}<div data-search-empty="ingredients" class="bg-surface-card border border-outline rounded-lg p-gutter-lg text-center text-text-secondary"${visible.length?' hidden':''}><span data-search-empty-text="ingredients">${emptyText}</span></div></section>`;
+}
+function updateLiveSearch(collection,query) {
+  liveSearchQueries[collection]=String(query||'');
+  const normalized=normalizeSearchText(query);
+  const allItems=collectionForSort(collection);
+  const visibleIds=new Set();
+  const collectionSelector=CSS.escape(collection);
+  // A aplicação mantém desktop e mobile no DOM ao mesmo tempo. Contamos IDs
+  // únicos para que o resumo não dobre a quantidade de resultados.
+  document.querySelectorAll(`[data-search-item="${collectionSelector}"]`).forEach(element=>{
+    const matches=!normalized || normalizeSearchText(element.dataset.searchText||'').includes(normalized);
+    element.hidden=!matches;
+    if(matches) visibleIds.add(element.dataset.sortItem || element.dataset.searchId || '');
+  });
+  const visibleCount=visibleIds.size;
+  const empty=visibleCount===0;
+  document.querySelectorAll(`[data-search-empty="${collectionSelector}"]`).forEach(element=>{
+    element.hidden=!empty;
+    const message=element.querySelector(`[data-search-empty-text="${collectionSelector}"]`);
+    if(message) message.textContent=normalized?`Nenhum resultado encontrado para “${String(query).trim()}”.`:'Nenhum cadastro encontrado.';
+  });
+  document.querySelectorAll(`[data-search-summary="${collectionSelector}"]`).forEach(element=>{
+    element.textContent=normalized?`${visibleCount} de ${allItems.length} itens`:`${allItems.length} itens cadastrados`;
+  });
+  document.querySelectorAll(`[data-search-list="${collectionSelector}"]`).forEach(input=>{
+    if(input.value!==String(query||'')) input.value=String(query||'');
+  });
+}
+
 function componentRows(type, recipe, components) {
   const entity = type==='dough'?'doughComponent':'fillingComponent';
   const removeAction = type==='dough'?'remove-dough-component':'remove-filling-component';
@@ -1107,6 +1270,7 @@ function deleteRecord(type,id) {
   });
 }
 function addRecord(type) {
+  if(type==='ingredient') liveSearchQueries.ingredients='';
   const id=makeId(type);
   if (type==='ingredient') state.ingredients.push({
     id,name:'Novo insumo',
@@ -1831,6 +1995,16 @@ function initAppUI() {
     else if (form.id === 'recovery-form') { event.preventDefault(); handleRecoverySubmit(form); }
     else if (form.id === 'set-password-form') { event.preventDefault(); handleSetPasswordSubmit(form); }
   });
+  document.body.addEventListener('input',event=>{
+    const target=event.target;
+    if(target.matches('[data-search-list]')) {
+      updateLiveSearch(target.dataset.searchList,target.value);
+    }
+  });
+  document.body.addEventListener('search',event=>{
+    const target=event.target;
+    if(target.matches('[data-search-list]')) updateLiveSearch(target.dataset.searchList,target.value);
+  });
   document.body.addEventListener('change',event=>{
     const target=event.target;
     if(target.matches('[data-sort-list-select]')) {
@@ -1870,4 +2044,4 @@ function init() {
   });
 }
 if (typeof document !== 'undefined') init();
-if (typeof module !== 'undefined' && module.exports) module.exports={DEFAULT_STATE,unitCost,unitCostText,baseUnit,packagingUnitCost,packagingKitStats,doughStats,fillingStats,cookieStats,kitStats,normalizeState,clone,renderIngredients,renderDoughs,renderFillings,renderPackaging,renderCookies,renderPrices,renderHome,sortedRecords,sortValue,moveItem,updateField,cookieStats,setStateForTest:value=>{state=normalizeState(value);},getStateForTest:()=>state};
+if (typeof module !== 'undefined' && module.exports) module.exports={DEFAULT_STATE,unitCost,unitCostText,baseUnit,packagingUnitCost,packagingKitStats,doughStats,fillingStats,cookieStats,kitStats,normalizeState,clone,renderIngredients,renderIngredientsMobile,renderDoughs,renderFillings,renderPackaging,renderCookies,renderPrices,renderHome,sortedRecords,sortValue,moveItem,updateField,searchRecords,normalizeSearchText,cookieStats,setStateForTest:value=>{state=normalizeState(value);},getStateForTest:()=>state};
